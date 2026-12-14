@@ -274,7 +274,7 @@ internal static class ArchiveMapProbe
         string extension)
     {
         return baseFiles
-            .Select(path => Path.ChangeExtension(path, extension))
+            .Select(path => ChangeExtension(path, extension))
             .Where(path => !files.Contains(path))
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -283,6 +283,16 @@ internal static class ArchiveMapProbe
     private static string GetExtension(string path)
     {
         return Path.GetExtension(path) ?? string.Empty;
+    }
+
+    private static string ChangeExtension(string path, string extension)
+    {
+        int extensionIndex = path.LastIndexOf('.');
+        int separatorIndex = path.LastIndexOf('/');
+
+        return extensionIndex > separatorIndex
+            ? path[..extensionIndex] + extension
+            : path + extension;
     }
 
     private static string NormalizeArchivePath(string path)

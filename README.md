@@ -36,10 +36,11 @@ Select `.venv\Scripts\python.exe` as the VS Code interpreter.
 python -m ets2_maplab --help
 python -m ets2_maplab inspect <path-to-file>
 python -m ets2_maplab header <path-to-map-file>
+python -m ets2_maplab item-prefix <path-to-sector-base-aux-or-snd-file>
 python -m pytest
 ```
 
-The `header` command reads only the common 16-byte map header. It does not parse the remaining sector contents.
+The `header` command reads only the common 16-byte map header. The `item-prefix` command reads the item count and common prefix of the first item in a `.base`, `.aux`, or `.snd` file; it does not parse item-specific payloads or the remaining items.
 
 ## Data policy
 
@@ -54,7 +55,7 @@ Use local folders under `data/`; only small synthetic fixtures and documentation
 
 ## Project status
 
-Initial scaffold with a defensive common-header parser. Item records, node records, and road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
+Research scaffold with defensive common-header and first-item-prefix readers. Item-specific payloads, node records, and road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
 
 ## License
 

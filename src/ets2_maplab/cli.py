@@ -7,6 +7,9 @@ from pathlib import Path
 
 from ets2_maplab.inspect import inspect_file
 from ets2_maplab.parser import (
+    format_base_inventory,
+    format_base_json,
+    read_base_section,
     read_first_cut_plane,
     read_item_section_prefix,
     read_map_header,
@@ -54,6 +57,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Decode the Road item immediately following the first Cut Plane.",
     )
     road_parser.add_argument("path", type=Path, help="Sector .base file.")
+
+    base_parser = subparsers.add_parser(
+        "base-analyze",
+        help="Walk .base items, read Nodes and build a Road graph.",
+    )
+    base_parser.add_argument("path", type=Path, help="Sector .base file.")
+    base_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Write the complete analysis as JSON.",
+    )
 
     return parser
 
@@ -155,6 +169,17 @@ def main() -> int:
         else:
             print(f"Next item type ID: {result.next_item_type_id}")
         print("Road .data payload: not parsed")
+        return 0
+
+    if args.command == "base-analyze":
+        try:
+            section = read_base_section(args.path)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"error: {exc}\\n")
+        if args.json:
+            print(format_base_json(section))
+        else:
+            print(format_base_inventory(section))
         return 0
 
     return 2

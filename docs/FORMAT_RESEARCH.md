@@ -60,7 +60,10 @@ Additional byte-level observation:
 
 - In `.base`, offset 0x10 contains the item count (219).
 - The first item begins at offset 0x14. Its first u32 is 8.
-- The community item-ID table maps item type 8 to Cut Plane. Treat this as a format-documentation-based interpretation, not a result of an independent full parser.
+- The documented item-ID table maps type 8 to Cut Plane, type 2 to Buildings, and type 21 to Sound.
+- The first item in `.base` is therefore a Cut Plane. Its documented payload is a u32 node count followed by that many u64 node UIDs.
+- The earlier 128-byte preview shows a node count of 2, two u64 node UIDs, and then item type ID 3 at the next item boundary. Type 3 maps to Road. The new `cut-plane` command will validate this boundary against the full file.
+- These type labels and payload semantics come from unofficial reverse-engineered documentation, not an official SCS specification.
 
 ## Sample SHA-256 hashes
 
@@ -94,15 +97,17 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - A bounded item-prefix reader reads the item count and common prefix of the first `.base`, `.aux`, or `.snd` entry: item type ID, UID, five k-DOP minimums, five maximums, flags, and view distance.
 - The item-prefix reader reads only 77 bytes, validates the declared item count against the file size using the minimum common-prefix length, and deliberately does not skip variable-length item-specific payloads.
 - The CLI exposes it as `python -m ets2_maplab item-prefix <path>`.
-- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, and synthetic item-prefix parsing.
-- Item-specific payloads, complete item arrays, node records, road geometry, and `.data` payloads are not yet parsed.
+- A Cut Plane decoder parses the first type-8 item payload: item flags, node count, node UID array, and the offset/type ID of the following item when available.
+- The CLI exposes it as `python -m ets2_maplab cut-plane <path-to-base>`.
+- Tests cover the observed header, token decoding, malformed/truncated input, the common item prefix, and the Cut Plane node-reference payload.
+- Other item-specific payloads, complete item arrays, node records, road geometry, and `.data` payloads are not yet parsed.
 
 ## Next investigation
 
-1. Run the new item-prefix reader against the local `.base`, `.aux`, and `.snd` sample files and compare the results with the byte previews.
-2. Add verified item-specific readers incrementally, starting with the Cut Plane item (type ID 8) if it is present first in the local `.base` sample.
-3. Parse node records only after every item payload can be skipped with a verified boundary.
-4. Cross-check node UIDs against item references, then derive road connectivity.
+1. Run the Cut Plane decoder on the real `sec+0000+0000.base` file and verify its two node UIDs and next item type.
+2. Add a Road (type ID 3) base-payload reader using its documented node UID fields and cached length.
+3. Parse node records and cross-check their UIDs against the Road and Cut Plane references.
+4. Only then derive graph edges and test connectivity across neighbouring sectors.
 5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
 
 ## References

@@ -9,4 +9,81 @@
 
 ## Current status
 
-No binary field layout has been confirmed. The archive listing confirms map-sector files exist, but does not establish their internal encoding.
+The archive listing confirms map-sector files exist. The first extracted sector has now been inspected at the byte level. The observations below are tied to the local sample `sec+0000+0000` from the installed `base_map.scs` archive.
+
+## Sample provenance
+
+- Source archive: ETS2 `base_map.scs`
+- Archive format: HashFS v2
+- Archive listing: 2,196 entries (2,177 files, 19 directory listings)
+- Extracted map root: `/map/europe.mbd`
+- Extracted sector set: `/map/europe/`
+- Extracted files: 1,411 (1 map root file + 282 sectors × 5 files)
+- Sample sector: `sec+0000+0000`
+- Binary file hashes have not yet been recorded.
+
+## Confirmed common header
+
+The following files begin with the same 16-byte header:
+
+- `.mbd`
+- `.base`
+- `.data`
+- `.aux`
+- `.snd`
+
+The header is documented as:
+
+| Offset | Type | Field | Observed value |
+|---:|---|---|---|
+| 0x00 | u32 | `core_map_version` | 907 (`8B 03 00 00`, little-endian) |
+| 0x04 | token (8 bytes) | `game_id` | `euro2` |
+| 0x0C | u32 | `game_map_version` | 3 |
+
+This matches the current community format documentation for map format version 907. The token is a packed engine token, not a plain ASCII string.
+
+The `.desc` file is an exception: it does not contain this common header.
+
+## Observations: sector sec+0000+0000
+
+All sizes below were read from the user's local extraction. Counts are inferred from the documented file structures and match the observed little-endian values.
+
+| File | Size (bytes) | Observed field after header / at start |
+|---|---:|---|
+| `.base` | 55,216 | u32 item_count = 219 (`DB 00 00 00`) |
+| `.aux` | 386,015 | u32 item_count = 1,684 (`94 06 00 00`) |
+| `.snd` | 2,928 | u32 item_count = 20 (`14 00 00 00`) |
+| `.data` | 220,862 | First 8 bytes after header look like a UID; this file is documented as repeated UID + item-specific payload records ending at an EOF marker. |
+| `.desc` | 40 | First u32 is sector description version 3 (`03 00 00 00`); no common header. |
+
+Additional byte-level observation:
+
+- In `.base`, offset 0x10 contains the item count (219).
+- The first item begins at offset 0x14. Its first u32 is 8.
+- The community item-ID table maps item type 8 to Cut Plane. Treat this as a format-documentation-based interpretation, not a result of an independent full parser.
+
+## File roles from format documentation
+
+The current community format notes describe:
+
+- `.base`, `.aux`, and `.snd`: each contains item and node data; the structure is shared, but item types differ.
+- `.data`: extra payloads for Road and Prefab items.
+- `.desc`: sector-level metadata.
+- `.mbd`: root map metadata such as scale and preview start placement.
+
+The SCS Modding Wiki independently confirms that maps are split into sectors and that sector files are binary. Its tutorial describes sectors as 4,000 × 4,000 metres.
+
+## Next investigation
+
+1. Record SHA-256 hashes and full sizes for the sample files.
+2. Parse the common header with bounds checks.
+3. Parse `.base`, `.aux`, and `.snd` item counts and determine the exact variable-length item boundaries.
+4. Inspect the documented k-DOP item structure and node records before attempting to decode road connectivity.
+5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
+
+## References
+
+- SCS Modding Wiki, [Saving, Loading, Sectors, and Files](https://modding.scssoft.com/wiki/Tutorials/Map_Editor/Introduction_to_the_Map_Editor/Saving%2C_Loading%2C_Sectors%2C_and_Files).
+- Unofficial community research, [map-docs](https://github.com/sk-zk/map-docs/wiki), updated for map format version 907. The project explicitly warns that its reverse-engineered documentation may contain errors or omissions.
+- Unofficial community research, [Header](https://github.com/sk-zk/map-docs/wiki/Header), [base, aux and snd](https://github.com/sk-zk/map-docs/wiki/base,-aux-and-snd), [data](https://github.com/sk-zk/map-docs/wiki/data), [desc](https://github.com/sk-zk/map-docs/wiki/desc), [k-DOP item](https://github.com/sk-zk/map-docs/wiki/k-DOP-item), and [Node](https://github.com/sk-zk/map-docs/wiki/Node).
+- Unofficial community research, [Item type IDs](https://github.com/sk-zk/map-docs/wiki/Item-type-IDs).

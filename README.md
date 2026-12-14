@@ -39,10 +39,12 @@ python -m ets2_maplab header <path-to-map-file>
 python -m ets2_maplab item-prefix <path-to-sector-base-aux-or-snd-file>
 python -m ets2_maplab cut-plane <path-to-sector-base-file>
 python -m ets2_maplab road-after-cut-plane <path-to-sector-base-file>
+python -m ets2_maplab base-analyze <path-to-sector-base-file>
+python -m ets2_maplab base-analyze <path-to-sector-base-file> --json
 python -m pytest
 ```
 
-The `header` command reads only the common 16-byte map header. The `item-prefix` command reads the item count and common prefix of the first item in a `.base`, `.aux`, or `.snd` file. The `cut-plane` command decodes the node references in the first Cut Plane item in a `.base` file. The `road-after-cut-plane` command decodes the fixed routing fields of the Road immediately after that Cut Plane. No command currently decodes an entire sector or its node array.
+The `base-analyze` command walks the item records in a `.base` file, reads the sector Node array, reports the count of each known item type, checks record boundaries and builds a directed Road graph. Unknown or malformed item layouts stop parsing with an offset diagnostic. Add `--json` for machine-readable output. The .data payload remains a separate parsing task. See [item serializer coverage](docs/ITEM_SERIALIZER_COVERAGE.md) for the known type registry and layout notes.
 
 ## Data policy
 
@@ -57,7 +59,7 @@ Use local folders under `data/`; only small synthetic fixtures and documentation
 
 ## Project status
 
-Research scaffold with defensive common-header and first-item-prefix readers, plus bounded Cut Plane and Road base-prefix decoders. Complete item arrays, sector node records, Road .data payloads, and full road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
+Read-only parser with common-header, item-prefix, Cut Plane and Road readers, plus a strict .base item walker, Node reader, per-type inventory and directed Road graph builder. The walker has bounded handlers for the 35 known item IDs in the referenced TruckLib serializer registry. Its boundaries still require validation against each local game build; unknown IDs stop parsing instead of being skipped speculatively. Road/Prefab .data payloads remain separate.
 
 ## License
 

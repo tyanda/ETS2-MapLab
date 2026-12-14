@@ -93,12 +93,19 @@ public class Program
 
             Console.WriteLine($"[Probe] Обнаружено секторов: {allSectors.Length}");
 
-            // 3. Select a deterministic 3x3 cluster around sector (0, 0).
-            var selectedSectors = allSectors
-                .Where(s => Math.Abs(s.X) <= 1 && Math.Abs(s.Z) <= 1)
+            // 3. Select either all discovered sectors or the deterministic 3x3 cluster.
+            bool loadAllSectors = args.Any(arg =>
+                string.Equals(arg, "--all-sectors", StringComparison.OrdinalIgnoreCase));
+
+            var selectedSectors = (loadAllSectors
+                    ? allSectors.AsEnumerable()
+                    : allSectors.Where(s => Math.Abs(s.X) <= 1 && Math.Abs(s.Z) <= 1))
                 .OrderBy(s => s.X)
                 .ThenBy(s => s.Z)
                 .ToArray();
+
+            Console.WriteLine(
+                $"[Probe] Режим загрузки: {(loadAllSectors ? "all sectors" : "3x3 cluster")}");
 
             if (selectedSectors.Length == 0)
             {

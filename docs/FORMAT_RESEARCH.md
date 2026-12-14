@@ -102,16 +102,24 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - A Cut Plane decoder parses the first type-8 item payload: item flags, node count, node UID array, and the offset/type ID of the following item when available. The CLI exposes it as `python -m ets2_maplab cut-plane <path-to-base>`.
 - A bounded Road decoder parses the fixed 269-byte base record immediately following the first Cut Plane. It reports the Road UID, road-type token, backward/forward node UIDs, cached length, and next item boundary/type. It does not parse the Road .data payload.
 - The CLI exposes it as `python -m ets2_maplab road-after-cut-plane <path-to-base>`.
-- Tests cover the observed header, token decoding, malformed/truncated input, the common item prefix, Cut Plane node references, and the Road routing prefix.
-- Other item-specific payloads, complete item arrays, sector node records, road geometry, and `.data` payloads are not yet parsed.
+- A strict Base walker is implemented in `src/ets2_maplab/parser/base.py`. It registers boundary readers for all 35 item IDs in the referenced TruckLib serializer factory, including variable-length arrays, length-prefixed strings, nested Compound items, Terrain blocks, and action/override records.
+- The walker calculates every item start/end offset, reads the 56-byte Node array, and validates that the visibility-area child UID list ends exactly at EOF. Unknown IDs, malformed counts, truncated fields, duplicate UIDs, or trailing bytes stop parsing with a diagnostic.
+- The inventory reports a frequency for every registered item type, including zero-count types. No real frequency table is recorded here yet because the new full walker still needs to be run against the user's local sector.
+- A Road graph builder creates directed edges from each Road's backward Node to its forward Node, with cached length and road type. It reports unresolved Node references and mismatched backward/forward item links as diagnostics.
+- The parser treats the quaternion's on-disk order as WXYZ and Node positions as signed fixed-point coordinates divided by 256.
+- The CLI exposes the full analysis as `python -m ets2_maplab base-analyze <path-to-base>`; add `--json` for JSON output.
+- This is a boundary walker based on a reverse-engineered open-source serializer implementation, not a fully verified official SCS parser. Each type layout must be checked against the exact local game build. Road/Prefab `.data` payloads remain unparsed.
 
 ## Next investigation
 
-1. Run the Road decoder on the real `sec+0000+0000.base` file and compare its two node UIDs with the Cut Plane references.
-2. Continue decoding item-specific base payloads until the end of the item array can be located with verified record boundaries.
-3. Parse the node array after the item array and cross-check each Road node UID against the node records.
-4. Validate backward/forward item links before deriving graph edges.
-5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
+1. Run `base-analyze` against the real `sec+0000+0000.base` file and inspect the first unsupported or malformed layout, if any.
+2. Confirm that all 219 declared items are consumed and the Node section starts at the reported offset.
+3. Confirm the declared Node count, 56-byte Node records, child UID list and exact EOF alignment.
+4. Review the real per-type frequency table and Road graph diagnostics. Do not treat unresolved Node links as valid edges.
+5. Cross-check the Road endpoint UIDs with the Node records and review the directional item links.
+6. Keep `.data` parsing separate because its record stream differs from the item-count layout.
+
+The per-type boundary notes are maintained in [ITEM_SERIALIZER_COVERAGE.md](ITEM_SERIALIZER_COVERAGE.md).
 
 ## References
 
@@ -122,3 +130,7 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - Reference token implementation, [TruckLib.Core Token.cs](https://github.com/sk-zk/TruckLib.Core/blob/master/TruckLib.Core/Token.cs).
 - Independent Road serializer, [TruckLib RoadSerializer.cs](https://github.com/sk-zk/TruckLib/blob/master/TruckLib/ScsMap/Serialization/RoadSerializer.cs).
 - Road item format: [Road](https://github.com/sk-zk/map-docs/wiki/Road) and [Polyline item](https://github.com/sk-zk/map-docs/wiki/Polyline-item).
+- Independent serializer registry and item deserializers: [TruckLib ScsMap serializers](https://github.com/sk-zk/TruckLib/tree/master/TruckLib/ScsMap/Serialization) and [MapItemSerializerFactory](https://github.com/sk-zk/TruckLib/blob/master/TruckLib/ScsMap/Serialization/MapItemSerializerFactory.cs).
+- SCS binary string and quaternion helpers: [TruckLib.Core IOExtensions.cs](https://github.com/sk-zk/TruckLib.Core/blob/master/TruckLib.Core/IOExtensions.cs).
+- Node binary layout: [TruckLib Node.cs](https://github.com/sk-zk/TruckLib/blob/master/TruckLib/ScsMap/Node.cs).
+

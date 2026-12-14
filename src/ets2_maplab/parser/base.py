@@ -418,6 +418,7 @@ def _skip_item(r: Reader, type_id: int, depth: int = 0):
         n = r.count("Compound nested nodes", NODE_SIZE)
         r.take(n * NODE_SIZE, "Compound nested nodes")
     elif type_id == 0x29:  # Trajectory
+        _common(r)
         r.refs("Trajectory nodes")
         r.take(8, "Trajectory access rule")
         for _ in range(r.count("Trajectory rules")):
@@ -426,7 +427,6 @@ def _skip_item(r: Reader, type_id: int, depth: int = 0):
         n = r.count("Trajectory checkpoints", 16)
         r.take(n * 16, "Trajectory checkpoints")
         r.tokens("Trajectory tags")
-        # Note: common prefix is consumed below for types handled after Road.
     elif type_id == 0x2A:  # MapArea
         _common(r)
         r.refs("MapArea nodes")

@@ -101,7 +101,12 @@ def parse_road_item_prefix(
         view_distance_raw=view_distance_raw,
     )
 
-    road_flags = tuple(data[COMMON_ITEM_PREFIX_SIZE:ROAD_TYPE_TOKEN_OFFSET])
+    road_flags = (
+        data[COMMON_ITEM_PREFIX_SIZE],
+        data[COMMON_ITEM_PREFIX_SIZE + 1],
+        data[COMMON_ITEM_PREFIX_SIZE + 2],
+        data[COMMON_ITEM_PREFIX_SIZE + 3],
+    )
     road_type_raw = struct.unpack_from("<Q", data, ROAD_TYPE_TOKEN_OFFSET)[0]
     road_type = decode_token(road_type_raw)
 
@@ -146,6 +151,9 @@ def read_road_after_first_cut_plane(path: Path) -> RoadItemPrefix:
     file_size = path.stat().st_size
     with path.open("rb") as stream:
         header_and_count = stream.read(20)
+
+    if len(header_and_count) != 20:
+        raise MapFormatError(f"{path}: file is too small to contain an item count")
 
     header = parse_map_header(header_and_count)
     if header.game_id != "euro2":

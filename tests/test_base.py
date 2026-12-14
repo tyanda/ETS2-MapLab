@@ -170,6 +170,19 @@ def test_duplicate_node_uid_is_rejected() -> None:
         parse_base_section(data)
 
 
+def test_road_graph_reports_missing_node_references() -> None:
+    data = HEADER + struct.pack("<I", 1) + road_record()
+    data += struct.pack("<II", 0, 0)
+    section = parse_base_section(data)
+
+    graph = section.road_graph()
+
+    assert len(graph.edges) == 1
+    assert len(graph.diagnostics) == 2
+    assert "missing backward Node" in graph.diagnostics[0]
+    assert "missing forward Node" in graph.diagnostics[1]
+
+
 def test_trajectory_consumes_common_prefix_before_its_payload() -> None:
     # Empty Trajectory: k-DOP prefix, node refs, access rule, rules, checkpoints, tags.
     trajectory = common_item(0x29, 0x9988776655443322)

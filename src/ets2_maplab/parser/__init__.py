@@ -1,5 +1,20 @@
 """Binary map parsers."""
 
+from ets2_maplab.parser.base import (
+    ITEM_TYPES,
+    NODE_SIZE,
+    BaseSection,
+    ItemRecord,
+    NodeRecord,
+    RoadEdge,
+    RoadGraph,
+    UnsupportedItemTypeError,
+    build_road_graph,
+    format_base_inventory,
+    format_base_json,
+    parse_base_section,
+    read_base_section,
+)
 from ets2_maplab.parser.cut_plane import (
     CUT_PLANE_ITEM_TYPE_ID,
     CutPlaneItem,
@@ -30,22 +45,6 @@ from ets2_maplab.parser.road import (
     RoadItemPrefix,
     parse_road_item_prefix,
     read_road_after_first_cut_plane,
-)
-
-from ets2_maplab.parser.base import (
-    ITEM_TYPES,
-    NODE_SIZE,
-    BaseSection,
-    ItemRecord,
-    NodeRecord,
-    RoadEdge,
-    RoadGraph,
-    UnsupportedItemTypeError,
-    build_road_graph,
-    format_base_inventory,
-    format_base_json,
-    parse_base_section,
-    read_base_section,
 )
 
 __all__ = [

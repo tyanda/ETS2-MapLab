@@ -40,7 +40,7 @@ internal static class ArchiveInventory
 
         foreach (var archivePath in archivePaths)
         {
-            var archiveName = Path.GetFileName(archivePath);
+            var archiveName = Path.GetFileName(archivePath) ?? archivePath;
 
             try
             {
@@ -62,7 +62,7 @@ internal static class ArchiveInventory
                             returnAbsolute: true);
 
                         sectorFiles = listing.Files
-                            .Where(path => SectorExtensions.Contains(Path.GetExtension(path)))
+                            .Where(path => SectorExtensions.Contains(GetExtension(path)))
                             .Select(NormalizeArchivePath)
                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                             .ToList();
@@ -178,9 +178,14 @@ internal static class ArchiveInventory
     {
         return paths.Count(path =>
             string.Equals(
-                Path.GetExtension(path),
+                GetExtension(path),
                 extension,
                 StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetExtension(string path)
+    {
+        return Path.GetExtension(path) ?? string.Empty;
     }
 
     private static string NormalizeArchivePath(string path)

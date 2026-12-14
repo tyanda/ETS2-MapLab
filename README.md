@@ -13,6 +13,12 @@ Research and development toolkit for inspecting Euro Truck Simulator 2 map data 
 - Visualize extracted map data.
 - Keep game data, archives, and local environments out of version control.
 
+## Architecture plan
+
+The next product direction is a native .NET 10 navigation application using TruckLib for map loading, a project-owned graph compiler and routing engine, a version-checked telemetry adapter, and separate WPF main-window/HUD surfaces.
+
+See [ETS2 Navigator — Architecture & Delivery Plan](docs/NAVIGATOR_ARCHITECTURE_PLAN.md) for the architecture, scope, implementation phases, acceptance criteria, risk register, licensing notes and first implementation task.
+
 ## Requirements
 
 - Windows 10/11

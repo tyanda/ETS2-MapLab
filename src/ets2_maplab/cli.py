@@ -6,7 +6,11 @@ import argparse
 from pathlib import Path
 
 from ets2_maplab.inspect import inspect_file
-from ets2_maplab.parser import read_item_section_prefix, read_map_header
+from ets2_maplab.parser import (
+    read_first_cut_plane,
+    read_item_section_prefix,
+    read_map_header,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Inspect the common prefix of the first .base/.aux/.snd item.",
     )
     item_parser.add_argument("path", type=Path, help="Sector item file to inspect.")
+
+    cut_plane_parser = subparsers.add_parser(
+        "cut-plane",
+        help="Decode the first Cut Plane item in a .base sector file.",
+    )
+    cut_plane_parser.add_argument("path", type=Path, help="Sector .base file.")
 
     return parser
 
@@ -92,6 +102,29 @@ def main() -> int:
             f"(raw={item.view_distance_raw})"
         )
         print("Item-specific payload: not parsed")
+        return 0
+
+    if args.command == "cut-plane":
+        try:
+            result = read_first_cut_plane(args.path)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"error: {exc}\n")
+
+        print(f"File: {args.path.name}")
+        print(f"Item type: Cut Plane ({result.prefix.item_type_id})")
+        print(f"Item UID: 0x{result.prefix.uid:016X}")
+        print(f"Node count: {result.node_count}")
+        for index, uid in enumerate(result.node_uids):
+            print(f"Node {index}: 0x{uid:016X}")
+        print(f"One side only: {result.one_side_only}")
+        print(f"Rotated limits: {result.rotated_limits}")
+        print(f"Start node angle: {result.start_node_angle_degrees:g} deg")
+        print(f"End node angle: {result.end_node_angle_degrees:g} deg")
+        print(f"Next item offset: 0x{result.next_item_offset:08X}")
+        if result.next_item_type_id is None:
+            print("Next item type: unavailable")
+        else:
+            print(f"Next item type ID: {result.next_item_type_id}")
         return 0
 
     return 2

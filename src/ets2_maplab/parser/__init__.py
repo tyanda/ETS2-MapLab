@@ -1,5 +1,11 @@
 """Binary map parsers."""
 
+from ets2_maplab.parser.cut_plane import (
+    CUT_PLANE_ITEM_TYPE_ID,
+    CutPlaneItem,
+    parse_cut_plane_item,
+    read_first_cut_plane,
+)
 from ets2_maplab.parser.header import (
     HEADER_SIZE,
     MapFormatError,
@@ -17,15 +23,19 @@ from ets2_maplab.parser.items import (
 )
 
 __all__ = [
-    "HEADER_SIZE",
+    "CUT_PLANE_ITEM_TYPE_ID",
     "COMMON_ITEM_PREFIX_SIZE",
+    "CutPlaneItem",
+    "HEADER_SIZE",
     "ItemPrefix",
     "ItemSectionPrefix",
     "MapFormatError",
     "MapHeader",
     "decode_token",
+    "parse_cut_plane_item",
     "parse_item_section_prefix",
     "parse_map_header",
+    "read_first_cut_plane",
     "read_item_section_prefix",
     "read_map_header",
 ]

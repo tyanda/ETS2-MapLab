@@ -79,6 +79,7 @@ def main() -> int:
             print("First item: none")
             return 0
 
+        assert result.first_item_offset is not None
         item = result.first_item
         print(f"First item offset: 0x{result.first_item_offset:08X}")
         print(f"Item type ID: {item.item_type_id} (0x{item.item_type_id:08X})")

@@ -175,7 +175,7 @@ def main() -> int:
         try:
             section = read_base_section(args.path)
         except (OSError, ValueError) as exc:
-            parser.exit(2, f"error: {exc}\\n")
+            parser.exit(2, f"error: {exc}\n")
         if args.json:
             print(format_base_json(section))
         else:

@@ -62,8 +62,10 @@ Additional byte-level observation:
 - The first item begins at offset 0x14. Its first u32 is 8.
 - The documented item-ID table maps type 8 to Cut Plane, type 2 to Buildings, and type 21 to Sound.
 - The first item in `.base` is therefore a Cut Plane. Its documented payload is a u32 node count followed by that many u64 node UIDs.
-- The earlier 128-byte preview shows a node count of 2, two u64 node UIDs, and then item type ID 3 at the next item boundary. Type 3 maps to Road. The new `cut-plane` command will validate this boundary against the full file.
-- These type labels and payload semantics come from unofficial reverse-engineered documentation, not an official SCS specification.
+- The Cut Plane decoder validated a node count of 2, the two UIDs, and item type ID 3 at the next item boundary (offset `0x61`).
+- Type 3 is Road. Its fixed base record is 269 bytes including the 57-byte common item prefix. The routing-relevant fields are the road type token, two node UIDs, and cached length.
+- The Road serializer writes its two node UIDs after the fixed road flags, token fields, railing fields, and road-height offsets. In the 269-byte record, the backward/forward node UIDs begin at relative offsets 249 and 257, and cached length is at offset 265.
+- These type labels and payload semantics come from unofficial reverse-engineered documentation and an independent open-source serializer implementation, not an official SCS specification.
 
 ## Sample SHA-256 hashes
 
@@ -97,17 +99,18 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - A bounded item-prefix reader reads the item count and common prefix of the first `.base`, `.aux`, or `.snd` entry: item type ID, UID, five k-DOP minimums, five maximums, flags, and view distance.
 - The item-prefix reader reads only 77 bytes, validates the declared item count against the file size using the minimum common-prefix length, and deliberately does not skip variable-length item-specific payloads.
 - The CLI exposes it as `python -m ets2_maplab item-prefix <path>`.
-- A Cut Plane decoder parses the first type-8 item payload: item flags, node count, node UID array, and the offset/type ID of the following item when available.
-- The CLI exposes it as `python -m ets2_maplab cut-plane <path-to-base>`.
-- Tests cover the observed header, token decoding, malformed/truncated input, the common item prefix, and the Cut Plane node-reference payload.
-- Other item-specific payloads, complete item arrays, node records, road geometry, and `.data` payloads are not yet parsed.
+- A Cut Plane decoder parses the first type-8 item payload: item flags, node count, node UID array, and the offset/type ID of the following item when available. The CLI exposes it as `python -m ets2_maplab cut-plane <path-to-base>`.
+- A bounded Road decoder parses the fixed 269-byte base record immediately following the first Cut Plane. It reports the Road UID, road-type token, backward/forward node UIDs, cached length, and next item boundary/type. It does not parse the Road .data payload.
+- The CLI exposes it as `python -m ets2_maplab road-after-cut-plane <path-to-base>`.
+- Tests cover the observed header, token decoding, malformed/truncated input, the common item prefix, Cut Plane node references, and the Road routing prefix.
+- Other item-specific payloads, complete item arrays, sector node records, road geometry, and `.data` payloads are not yet parsed.
 
 ## Next investigation
 
-1. Run the Cut Plane decoder on the real `sec+0000+0000.base` file and verify its two node UIDs and next item type.
-2. Add a Road (type ID 3) base-payload reader using its documented node UID fields and cached length.
-3. Parse node records and cross-check their UIDs against the Road and Cut Plane references.
-4. Only then derive graph edges and test connectivity across neighbouring sectors.
+1. Run the Road decoder on the real `sec+0000+0000.base` file and compare its two node UIDs with the Cut Plane references.
+2. Continue decoding item-specific base payloads until the end of the item array can be located with verified record boundaries.
+3. Parse the node array after the item array and cross-check each Road node UID against the node records.
+4. Validate backward/forward item links before deriving graph edges.
 5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
 
 ## References
@@ -117,3 +120,5 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - Unofficial community research, [Header](https://github.com/sk-zk/map-docs/wiki/Header), [base, aux and snd](https://github.com/sk-zk/map-docs/wiki/base,-aux-and-snd), [data](https://github.com/sk-zk/map-docs/wiki/data), [desc](https://github.com/sk-zk/map-docs/wiki/desc), [k-DOP item](https://github.com/sk-zk/map-docs/wiki/k-DOP-item), and [Node](https://github.com/sk-zk/map-docs/wiki/Node).
 - Unofficial community research, [Item type IDs](https://github.com/sk-zk/map-docs/wiki/Item-type-IDs) and [Token](https://github.com/sk-zk/map-docs/wiki/Token).
 - Reference token implementation, [TruckLib.Core Token.cs](https://github.com/sk-zk/TruckLib.Core/blob/master/TruckLib.Core/Token.cs).
+- Independent Road serializer, [TruckLib RoadSerializer.cs](https://github.com/sk-zk/TruckLib/blob/master/TruckLib/ScsMap/Serialization/RoadSerializer.cs).
+- Road item format: [Road](https://github.com/sk-zk/map-docs/wiki/Road) and [Polyline item](https://github.com/sk-zk/map-docs/wiki/Polyline-item).

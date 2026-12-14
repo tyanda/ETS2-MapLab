@@ -22,8 +22,11 @@ from ets2_maplab.parser.items import (
     read_item_section_prefix,
 )
 from ets2_maplab.parser.road import (
-    ROAD_ITEM_TYPE_ID,
     ROAD_ITEM_SIZE,
+    ROAD_ITEM_TYPE_ID,
+    ROAD_LENGTH_OFFSET,
+    ROAD_NODE_UIDS_OFFSET,
+    ROAD_TYPE_TOKEN_OFFSET,
     RoadItemPrefix,
     parse_road_item_prefix,
     read_road_after_first_cut_plane,
@@ -48,6 +51,9 @@ __all__ = [
     "parse_road_item_prefix",
     "ROAD_ITEM_TYPE_ID",
     "ROAD_ITEM_SIZE",
+    "ROAD_LENGTH_OFFSET",
+    "ROAD_NODE_UIDS_OFFSET",
+    "ROAD_TYPE_TOKEN_OFFSET",
     "RoadItemPrefix",
     "read_map_header",
 ]

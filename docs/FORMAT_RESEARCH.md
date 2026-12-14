@@ -20,7 +20,7 @@ The archive listing confirms map-sector files exist. The first extracted sector 
 - Extracted sector set: `/map/europe/`
 - Extracted files: 1,411 (1 map root file + 282 sectors × 5 files)
 - Sample sector: `sec+0000+0000`
-- Binary file hashes have not yet been recorded.
+- SHA-256 hashes for the six local sample files are recorded below.
 
 ## Confirmed common header
 
@@ -62,6 +62,19 @@ Additional byte-level observation:
 - The first item begins at offset 0x14. Its first u32 is 8.
 - The community item-ID table maps item type 8 to Cut Plane. Treat this as a format-documentation-based interpretation, not a result of an independent full parser.
 
+## Sample SHA-256 hashes
+
+The following hashes were calculated locally from the extracted sample on 2026-12-14. They are provenance checks for this exact installed game build and sector, not universal constants.
+
+| File | Size (bytes) | SHA-256 |
+|---|---:|---|
+| `sec+0000+0000.base` | 55,216 | `961A1889651819445A8FFBA6AB9006FEDC79F838B8C0C43C0BE0DBD656436A28` |
+| `sec+0000+0000.data` | 220,862 | `D9BC74376E6EBC83579C89135C13BFA1D3AE6B0B808AB4DBE8E198D5B61B8C43` |
+| `sec+0000+0000.aux` | 386,015 | `BEC1FCAD95FB55F3A941199D475084488E572664DC1B8DD06CD347CA98286590` |
+| `sec+0000+0000.desc` | 40 | `8C348EB1B3EA159AB3EC2604B5547684D085B81BA37100477E3F32981DCF3E4E` |
+| `sec+0000+0000.snd` | 2,928 | `8AD79F1F4A60D96FE30E1A1FDC437B9F07F0F768294C0889B6350AB6A1E0A58C` |
+| `europe.mbd` | 69 | `C1BAE9D2CE06B37F19A5B2607A04D2BA073862ABD1DDCC0C2C3C32E4C949EED6` |
+
 ## File roles from format documentation
 
 The current community format notes describe:
@@ -86,4 +99,5 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - SCS Modding Wiki, [Saving, Loading, Sectors, and Files](https://modding.scssoft.com/wiki/Tutorials/Map_Editor/Introduction_to_the_Map_Editor/Saving%2C_Loading%2C_Sectors%2C_and_Files).
 - Unofficial community research, [map-docs](https://github.com/sk-zk/map-docs/wiki), updated for map format version 907. The project explicitly warns that its reverse-engineered documentation may contain errors or omissions.
 - Unofficial community research, [Header](https://github.com/sk-zk/map-docs/wiki/Header), [base, aux and snd](https://github.com/sk-zk/map-docs/wiki/base,-aux-and-snd), [data](https://github.com/sk-zk/map-docs/wiki/data), [desc](https://github.com/sk-zk/map-docs/wiki/desc), [k-DOP item](https://github.com/sk-zk/map-docs/wiki/k-DOP-item), and [Node](https://github.com/sk-zk/map-docs/wiki/Node).
-- Unofficial community research, [Item type IDs](https://github.com/sk-zk/map-docs/wiki/Item-type-IDs).
+- Unofficial community research, [Item type IDs](https://github.com/sk-zk/map-docs/wiki/Item-type-IDs) and [Token](https://github.com/sk-zk/map-docs/wiki/Token).
+- Reference token implementation, [TruckLib.Core Token.cs](https://github.com/sk-zk/TruckLib.Core/blob/master/TruckLib.Core/Token.cs).

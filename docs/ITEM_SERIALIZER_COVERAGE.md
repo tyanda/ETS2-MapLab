@@ -109,9 +109,14 @@ python -m ets2_maplab base-analyze <path-to-sector-base-file>; --json
 writes the detailed result.
 
 The type frequencies are calculated from each actual input file at runtime.
-They are deliberately not copied into this document because no current
-frequency table has yet been confirmed against the user's local sector by
-the new full walker. Run the command on the target sector and verify:
+The text report includes every item index, type, start/end offset, byte size
+and UID. It also reports the Node-count field offset, Node-record start offset,
+visibility-child count offset and child-list start offset. The JSON report
+contains the same offsets in structured form.
+
+The frequencies are deliberately not copied into this document because no
+current frequency table has yet been confirmed against the user's local sector
+by the new full walker. Run the command on the target sector and verify:
 1. all declared item records are consumed;
 2. the following Node count and 56-byte records fit;
 3. the visibility child list ends exactly at EOF;

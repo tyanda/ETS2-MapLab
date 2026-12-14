@@ -10,6 +10,7 @@ from ets2_maplab.parser import (
     read_first_cut_plane,
     read_item_section_prefix,
     read_map_header,
+    read_road_after_first_cut_plane,
 )
 
 
@@ -47,6 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Decode the first Cut Plane item in a .base sector file.",
     )
     cut_plane_parser.add_argument("path", type=Path, help="Sector .base file.")
+
+    road_parser = subparsers.add_parser(
+        "road-after-cut-plane",
+        help="Decode the Road item immediately following the first Cut Plane.",
+    )
+    road_parser.add_argument("path", type=Path, help="Sector .base file.")
 
     return parser
 
@@ -125,6 +132,28 @@ def main() -> int:
             print("Next item type: unavailable")
         else:
             print(f"Next item type ID: {result.next_item_type_id}")
+        return 0
+
+    if args.command == "road-after-cut-plane":
+        try:
+            result = read_road_after_first_cut_plane(args.path)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"error: {exc}\\n")
+
+        print(f"File: {args.path.name}")
+        print(f"Road item offset: 0x{result.item_offset:08X}")
+        print(f"Road UID: 0x{result.prefix.uid:016X}")
+        print(f"Road type: {result.road_type or '(empty token)'}")
+        print(f"Backward node UID: 0x{result.backward_node_uid:016X}")
+        print(f"Forward node UID: 0x{result.forward_node_uid:016X}")
+        print(f"Cached length: {result.cached_length_meters:.3f} m")
+        print("Road flags bytes: " + " ".join(f"{value:02X}" for value in result.road_flags))
+        print(f"Next item offset: 0x{result.next_item_offset:08X}")
+        if result.next_item_type_id is None:
+            print("Next item type: unavailable")
+        else:
+            print(f"Next item type ID: {result.next_item_type_id}")
+        print("Road .data payload: not parsed")
         return 0
 
     return 2

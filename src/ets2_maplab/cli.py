@@ -138,7 +138,7 @@ def main() -> int:
         try:
             result = read_road_after_first_cut_plane(args.path)
         except (OSError, ValueError) as exc:
-            parser.exit(2, f"error: {exc}\\n")
+            parser.exit(2, f"error: {exc}\n")
 
         print(f"File: {args.path.name}")
         print(f"Road item offset: 0x{result.item_offset:08X}")
@@ -147,7 +147,8 @@ def main() -> int:
         print(f"Backward node UID: 0x{result.backward_node_uid:016X}")
         print(f"Forward node UID: 0x{result.forward_node_uid:016X}")
         print(f"Cached length: {result.cached_length_meters:.3f} m")
-        print("Road flags bytes: " + " ".join(f"{value:02X}" for value in result.road_flags))
+        road_flags = " ".join(f"{value:02X}" for value in result.road_flags)
+        print(f"Road flags bytes: {road_flags}")
         print(f"Next item offset: 0x{result.next_item_offset:08X}")
         if result.next_item_type_id is None:
             print("Next item type: unavailable")

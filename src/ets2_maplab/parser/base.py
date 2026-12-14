@@ -164,6 +164,10 @@ class BaseSection:
     game_map_version: int
     items: tuple[ItemRecord, ...]
     nodes: tuple[NodeRecord, ...]
+    node_count_offset: int
+    node_data_offset: int
+    vis_area_child_count_offset: int
+    vis_area_child_data_offset: int
     vis_area_child_uids: tuple[int, ...]
     file_size: int
 
@@ -195,7 +199,11 @@ class BaseSection:
             "items": [asdict(item) for item in self.items],
             "node_count": len(self.nodes),
             "nodes": [asdict(node) for node in self.nodes],
+            "node_count_offset": self.node_count_offset,
+            "node_data_offset": self.node_data_offset,
             "vis_area_child_count": len(self.vis_area_child_uids),
+            "vis_area_child_count_offset": self.vis_area_child_count_offset,
+            "vis_area_child_data_offset": self.vis_area_child_data_offset,
             "road_graph": {
                 "edge_count": len(graph.edges),
                 "edges": [asdict(edge) for edge in graph.edges],
@@ -528,6 +536,7 @@ def parse_base_section(data: bytes) -> BaseSection:
 
     node_count_offset = r.pos
     node_count = r.count("sector nodes", NODE_SIZE)
+    node_data_offset = r.pos
     nodes: list[NodeRecord] = []
     seen_nodes: set[int] = set()
     for index in range(node_count):
@@ -545,7 +554,9 @@ def parse_base_section(data: bytes) -> BaseSection:
             qx, qy, qz, qw, backward, forward, flags
         ))
 
+    vis_area_child_count_offset = r.pos
     n = r.count("visibility-area child UIDs", 8)
+    vis_area_child_data_offset = r.pos
     children = tuple(r.u64("visibility-area child UID") for _ in range(n))
     if r.pos != r.size:
         raise MapFormatError(
@@ -559,8 +570,17 @@ def parse_base_section(data: bytes) -> BaseSection:
             "duplicate item UID(s): " + ", ".join(f"0x{uid:016X}" for uid in duplicates[:8])
         )
     return BaseSection(
-        header.game_id, header.core_map_version, header.game_map_version,
-        tuple(items), tuple(nodes), children, len(data)
+        game_id=header.game_id,
+        core_map_version=header.core_map_version,
+        game_map_version=header.game_map_version,
+        items=tuple(items),
+        nodes=tuple(nodes),
+        node_count_offset=node_count_offset,
+        node_data_offset=node_data_offset,
+        vis_area_child_count_offset=vis_area_child_count_offset,
+        vis_area_child_data_offset=vis_area_child_data_offset,
+        vis_area_child_uids=children,
+        file_size=len(data),
     )
 
 
@@ -623,13 +643,32 @@ def format_base_inventory(section: BaseSection) -> str:
         f"{section.game_map_version}",
         f"Items: {len(section.items)} | Nodes: {len(section.nodes)} | "
         f"Visibility-area children: {len(section.vis_area_child_uids)}",
+        f"Node count field: 0x{section.node_count_offset:X} | "
+        f"Node records: 0x{section.node_data_offset:X}",
+        f"Visibility child count: 0x{section.vis_area_child_count_offset:X} | "
+        f"Child UIDs: 0x{section.vis_area_child_data_offset:X}",
         "",
         "Item type inventory:",
         "ID    Type                  Count",
         "----- --------------------- -----",
     ]
     for type_id, name in sorted(ITEM_TYPES.items()):
-        lines.append(f"0x{type_id:02X}  {name:21} {section.item_counts.get(type_id, 0):5d}")
+        lines.append(
+            f"0x{type_id:02X}  {name:21} "
+            f"{section.item_counts.get(type_id, 0):5d}"
+        )
+    lines.extend([
+        "",
+        "Item boundaries:",
+        "Idx  Type             Start      End        Size  UID",
+        "---- ---------------- ---------- ---------- ----- ----------------",
+    ])
+    for item in section.items:
+        lines.append(
+            f"{item.index:4d}  {item.type_name:16} "
+            f"0x{item.offset:08X} 0x{item.end_offset:08X} "
+            f"{item.size:5d} 0x{item.uid:016X}"
+        )
     lines.extend(["", f"Road graph: {len(graph.edges)} directed edge(s)"])
     for edge in graph.edges:
         lines.append(

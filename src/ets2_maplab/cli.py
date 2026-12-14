@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 
 from ets2_maplab.inspect import inspect_file
-from ets2_maplab.parser import read_map_header
+from ets2_maplab.parser import read_item_section_prefix, read_map_header
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,6 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
         "header", help="Decode the common 16-byte map-file header."
     )
     header_parser.add_argument("path", type=Path, help="Map file to inspect.")
+
+    item_parser = subparsers.add_parser(
+        "item-prefix",
+        help="Inspect the common prefix of the first .base/.aux/.snd item.",
+    )
+    item_parser.add_argument("path", type=Path, help="Sector item file to inspect.")
 
     return parser
 
@@ -59,6 +65,32 @@ def main() -> int:
         print(f"Game ID: {header.game_id}")
         print(f"Game ID raw (u64): 0x{header.game_id_raw:016X}")
         print(f"Game map version: {header.game_map_version}")
+        return 0
+
+    if args.command == "item-prefix":
+        try:
+            result = read_item_section_prefix(args.path)
+        except (OSError, ValueError) as exc:
+            parser.exit(2, f"error: {exc}\n")
+
+        print(f"File: {args.path.name}")
+        print(f"Item count: {result.item_count}")
+        if result.first_item is None:
+            print("First item: none")
+            return 0
+
+        item = result.first_item
+        print(f"First item offset: 0x{result.first_item_offset:08X}")
+        print(f"Item type ID: {item.item_type_id} (0x{item.item_type_id:08X})")
+        print(f"UID: 0x{item.uid:016X}")
+        print(f"k-DOP minimums: {item.kdop_minimums}")
+        print(f"k-DOP maximums: {item.kdop_maximums}")
+        print(f"Flags: 0x{item.flags:08X}")
+        print(
+            f"View distance: {item.view_distance_meters:g} m "
+            f"(raw={item.view_distance_raw})"
+        )
+        print("Item-specific payload: not parsed")
         return 0
 
     return 2

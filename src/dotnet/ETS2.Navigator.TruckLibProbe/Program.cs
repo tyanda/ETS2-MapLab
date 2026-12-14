@@ -28,6 +28,19 @@ public class Program
 
     public static int Main(string[] args)
     {
+        if (args.Length > 0
+            && string.Equals(args[0], "--audit-archives", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Error.WriteLine(
+                    "[ArchiveAudit] Использование: ETS2.Navigator.TruckLibProbe --audit-archives <ETS2 game directory>");
+                return 2;
+            }
+
+            return ArchiveInventory.Run(args[1]);
+        }
+
         Console.WriteLine($"[Probe] MBD path: {MbdPath}");
 
         // Keep diagnostic state outside try so fatal reports retain partial results.

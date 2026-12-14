@@ -1,5 +1,5 @@
-from pathlib import Path
 import struct
+from pathlib import Path
 
 import pytest
 
@@ -48,7 +48,7 @@ def test_parse_empty_item_section() -> None:
 
 def test_parse_rejects_truncated_first_item() -> None:
     with pytest.raises(MapFormatError, match="first item prefix requires"):
-        parse_item_section_prefix(make_item_section()[:-1])
+        parse_item_section_prefix(make_item_section()[:-1], file_size=len(make_item_section()))
 
 
 def test_parse_rejects_impossible_item_count() -> None:

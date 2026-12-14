@@ -37,10 +37,10 @@ The header is documented as:
 | Offset | Type | Field | Observed value |
 |---:|---|---|---|
 | 0x00 | u32 | `core_map_version` | 907 (`8B 03 00 00`, little-endian) |
-| 0x04 | token (8 bytes) | `game_id` | `euro2` |
+| 0x04 | token (8 bytes) | `game_id` | raw bytes `61 04 75 00 00 00 00 00`; little-endian value `0x0000000000750461`; decoded value `euro2` |
 | 0x0C | u32 | `game_map_version` | 3 |
 
-This matches the current community format documentation for map format version 907. The token is a packed engine token, not a plain ASCII string.
+This matches the community format documentation for map format version 907. The token is a packed Prism token, not a plain ASCII string. Its base-38 alphabet is `\0`, digits `0-9`, letters `a-z`, and `_`. The observed 64-bit little-endian value decodes to `euro2` using the algorithm implemented in TruckLib.Core's `Token.cs`.
 
 The `.desc` file is an exception: it does not contain this common header.
 
@@ -86,12 +86,20 @@ The current community format notes describe:
 
 The SCS Modding Wiki independently confirms that maps are split into sectors and that sector files are binary. Its tutorial describes sectors as 4,000 × 4,000 metres.
 
+## Parser implementation status
+
+- A defensive common-header reader is implemented in `src/ets2_maplab/parser/header.py`.
+- It reads exactly 16 bytes, decodes the 8-byte game token as a base-38 Prism token, and reports the two version fields.
+- The CLI exposes this as `python -m ets2_maplab header <path>`.
+- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, and reading from a file.
+- Item records, node records, road geometry, and `.data` payloads are not yet parsed.
+
 ## Next investigation
 
-1. Record SHA-256 hashes and full sizes for the sample files.
-2. Parse the common header with bounds checks.
-3. Parse `.base`, `.aux`, and `.snd` item counts and determine the exact variable-length item boundaries.
-4. Inspect the documented k-DOP item structure and node records before attempting to decode road connectivity.
+1. Validate the common-header parser against local `.base`, `.aux`, `.snd`, `.data`, and `.mbd` files.
+2. Parse `.base`, `.aux`, and `.snd` item counts and determine exact variable-length item boundaries.
+3. Validate the k-DOP item layout against observed item boundaries in the sample.
+4. Parse node records and cross-check their item UID references.
 5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
 
 ## References

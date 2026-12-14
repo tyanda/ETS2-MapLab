@@ -283,12 +283,19 @@ def _skip_item(r: Reader, type_id: int, depth: int = 0):
     if type_id == 3:
         start = r.pos - 12
         if start + ROAD_ITEM_SIZE > r.size:
-            raise MapFormatError(f"truncated Road record at 0x{start:X}; needs {ROAD_ITEM_SIZE} bytes")
-        road_type = decode_token(struct.unpack_from("<Q", r.data, start + ROAD_TYPE_TOKEN_OFFSET)[0])
+            raise MapFormatError(
+                f"truncated Road record at 0x{start:X}; needs {ROAD_ITEM_SIZE} bytes"
+            )
+        road_type_raw = struct.unpack_from(
+            "<Q", r.data, start + ROAD_TYPE_TOKEN_OFFSET
+        )[0]
+        road_type = decode_token(road_type_raw)
         back, forward = struct.unpack_from("<2Q", r.data, start + ROAD_NODE_UIDS_OFFSET)
         length = struct.unpack_from("<f", r.data, start + ROAD_LENGTH_OFFSET)[0]
         if not math.isfinite(length):
-            raise MapFormatError(f"Road cached length is not finite at 0x{start + ROAD_LENGTH_OFFSET:X}")
+            raise MapFormatError(
+                f"Road cached length is not finite at 0x{start + ROAD_LENGTH_OFFSET:X}"
+            )
         r.take(ROAD_ITEM_SIZE - 12, "Road record remainder")
         return uid, road_type, back, forward, length
 
@@ -473,7 +480,7 @@ def _skip_item(r: Reader, type_id: int, depth: int = 0):
     elif type_id == 0x31:  # Gate
         _common(r)
         r.take(8, "Gate model")
-        n = r.refs("Gate nodes", minimum=1)
+        r.refs("Gate nodes", minimum=1)
         for _ in range(2):
             r.pascal("Gate activation trigger")
             r.take(4, "Gate activation node index")

@@ -182,7 +182,7 @@ def test_trajectory_consumes_common_prefix_before_its_payload() -> None:
     assert len(section.items) == 1
     assert section.items[0].type_id == 0x29
     assert len(section.nodes) == 0
-    assert len(section.items[0].size.to_bytes(2, "little")) == 2
+    assert section.items[0].size > 57
     assert NODE_SIZE == 56
 
 

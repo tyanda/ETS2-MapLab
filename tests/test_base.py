@@ -107,6 +107,10 @@ def test_parse_base_walks_items_nodes_and_builds_graph() -> None:
     assert section.items[1].offset == 0x61
     assert section.items[1].end_offset == 0x16E
     assert section.items[1].size == 269
+    assert section.node_count_offset == 0x16E
+    assert section.node_data_offset == 0x172
+    assert section.vis_area_child_count_offset == 0x1E2
+    assert section.vis_area_child_data_offset == 0x1E6
 
     assert len(section.nodes) == 2
     assert section.nodes[0].uid == NODE_A

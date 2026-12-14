@@ -248,6 +248,10 @@ def _action(r: Reader, named: bool) -> None:
 def _sign_board_override(r: Reader) -> None:
     r.take(8, "sign board area token")
     flags = r.u8("sign board flags")
+    if flags == 0 or flags > 3:
+        raise MapFormatError(
+            f"invalid sign board override flags 0x{flags:02X} at 0x{r.pos - 1:X}"
+        )
     if flags & 1:
         r.take(2, "sign board offset")
     if flags & 2:

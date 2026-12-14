@@ -41,6 +41,19 @@ public class Program
             return ArchiveInventory.Run(args[1]);
         }
 
+        if (args.Length > 0
+            && string.Equals(args[0], "--probe-archive-map", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Error.WriteLine(
+                    "[ArchiveMapProbe] Использование: ETS2.Navigator.TruckLibProbe --probe-archive-map <ETS2 game directory>");
+                return 2;
+            }
+
+            return ArchiveMapProbe.Run(args[1]);
+        }
+
         Console.WriteLine($"[Probe] MBD path: {MbdPath}");
 
         // Keep diagnostic state outside try so fatal reports retain partial results.

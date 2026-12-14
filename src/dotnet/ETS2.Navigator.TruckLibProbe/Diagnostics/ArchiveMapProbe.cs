@@ -152,10 +152,10 @@ internal static class ArchiveMapProbe
                 $"[ArchiveMapProbe] Отсутствующие sidecar: data={missingData.Count}, " +
                 $"aux={missingAux.Count}, desc={missingDesc.Count}");
 
-            if (missingData.Count > 0 || missingAux.Count > 0)
+            if (missingData.Count > 0 || missingAux.Count > 0 || missingDesc.Count > 0)
             {
                 Console.Error.WriteLine(
-                    "[ArchiveMapProbe] Загрузка остановлена: отсутствуют обязательные .data или .aux для некоторых .base.");
+                    "[ArchiveMapProbe] Загрузка остановлена: отсутствуют обязательные .data, .aux или .desc для некоторых .base.");
                 return 1;
             }
 

@@ -91,8 +91,11 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - A defensive common-header reader is implemented in `src/ets2_maplab/parser/header.py`.
 - It reads exactly 16 bytes, decodes the 8-byte game token as a base-38 Prism token, and reports the two version fields.
 - The CLI exposes this as `python -m ets2_maplab header <path>`.
-- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, reading from a file, and the first-item common prefix.
-- Item records, node records, road geometry, and `.data` payloads are not yet parsed.
+- A bounded item-prefix reader reads the item count and common prefix of the first `.base`, `.aux`, or `.snd` entry: item type ID, UID, five k-DOP minimums, five maximums, flags, and view distance.
+- The item-prefix reader reads only 77 bytes, validates the declared item count against the file size using the minimum common-prefix length, and deliberately does not skip variable-length item-specific payloads.
+- The CLI exposes it as `python -m ets2_maplab item-prefix <path>`.
+- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, and synthetic item-prefix parsing.
+- Item-specific payloads, complete item arrays, node records, road geometry, and `.data` payloads are not yet parsed.
 
 ## Next investigation
 

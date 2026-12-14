@@ -32,6 +32,22 @@ from ets2_maplab.parser.road import (
     read_road_after_first_cut_plane,
 )
 
+from ets2_maplab.parser.base import (
+    ITEM_TYPES,
+    NODE_SIZE,
+    BaseSection,
+    ItemRecord,
+    NodeRecord,
+    RoadEdge,
+    RoadGraph,
+    UnsupportedItemTypeError,
+    build_road_graph,
+    format_base_inventory,
+    format_base_json,
+    parse_base_section,
+    read_base_section,
+)
+
 __all__ = [
     "CUT_PLANE_ITEM_TYPE_ID",
     "COMMON_ITEM_PREFIX_SIZE",
@@ -56,4 +72,17 @@ __all__ = [
     "ROAD_TYPE_TOKEN_OFFSET",
     "RoadItemPrefix",
     "read_map_header",
+    "ITEM_TYPES",
+    "NODE_SIZE",
+    "BaseSection",
+    "ItemRecord",
+    "NodeRecord",
+    "RoadEdge",
+    "RoadGraph",
+    "UnsupportedItemTypeError",
+    "build_road_graph",
+    "format_base_inventory",
+    "format_base_json",
+    "parse_base_section",
+    "read_base_section",
 ]

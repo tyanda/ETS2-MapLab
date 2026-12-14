@@ -35,7 +35,11 @@ Select `.venv\Scripts\python.exe` as the VS Code interpreter.
 ```powershell
 python -m ets2_maplab --help
 python -m ets2_maplab inspect <path-to-file>
+python -m ets2_maplab header <path-to-map-file>
+python -m pytest
 ```
+
+The `header` command reads only the common 16-byte map header. It does not parse the remaining sector contents.
 
 ## Data policy
 
@@ -50,7 +54,7 @@ Use local folders under `data/`; only small synthetic fixtures and documentation
 
 ## Project status
 
-Initial scaffold. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
+Initial scaffold with a defensive common-header parser. Item records, node records, and road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
 
 ## License
 

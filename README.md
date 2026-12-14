@@ -37,10 +37,11 @@ python -m ets2_maplab --help
 python -m ets2_maplab inspect <path-to-file>
 python -m ets2_maplab header <path-to-map-file>
 python -m ets2_maplab item-prefix <path-to-sector-base-aux-or-snd-file>
+python -m ets2_maplab cut-plane <path-to-sector-base-file>
 python -m pytest
 ```
 
-The `header` command reads only the common 16-byte map header. The `item-prefix` command reads the item count and common prefix of the first item in a `.base`, `.aux`, or `.snd` file; it does not parse item-specific payloads or the remaining items.
+The `header` command reads only the common 16-byte map header. The `item-prefix` command reads the item count and common prefix of the first item in a `.base`, `.aux`, or `.snd` file. The `cut-plane` command decodes the node references in the first Cut Plane item in a `.base` file and reports the next item boundary. No command currently decodes an entire sector.
 
 ## Data policy
 
@@ -55,7 +56,7 @@ Use local folders under `data/`; only small synthetic fixtures and documentation
 
 ## Project status
 
-Research scaffold with defensive common-header and first-item-prefix readers. Item-specific payloads, node records, and road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
+Research scaffold with defensive common-header and first-item-prefix readers, plus a bounded decoder for the first Cut Plane item. Remaining item payloads, sector node records, and road connectivity remain under investigation. Binary formats and map semantics are not considered verified until supported by reproducible samples and tests.
 
 ## License
 

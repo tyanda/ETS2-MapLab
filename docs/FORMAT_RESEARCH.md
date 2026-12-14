@@ -91,15 +91,15 @@ The SCS Modding Wiki independently confirms that maps are split into sectors and
 - A defensive common-header reader is implemented in `src/ets2_maplab/parser/header.py`.
 - It reads exactly 16 bytes, decodes the 8-byte game token as a base-38 Prism token, and reports the two version fields.
 - The CLI exposes this as `python -m ets2_maplab header <path>`.
-- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, and reading from a file.
+- Tests cover the observed format-907 header, token decoding, truncated input, the token length limit, reading from a file, and the first-item common prefix.
 - Item records, node records, road geometry, and `.data` payloads are not yet parsed.
 
 ## Next investigation
 
-1. Validate the common-header parser against local `.base`, `.aux`, `.snd`, `.data`, and `.mbd` files.
-2. Parse `.base`, `.aux`, and `.snd` item counts and determine exact variable-length item boundaries.
-3. Validate the k-DOP item layout against observed item boundaries in the sample.
-4. Parse node records and cross-check their item UID references.
+1. Run the new item-prefix reader against the local `.base`, `.aux`, and `.snd` sample files and compare the results with the byte previews.
+2. Add verified item-specific readers incrementally, starting with the Cut Plane item (type ID 8) if it is present first in the local `.base` sample.
+3. Parse node records only after every item payload can be skipped with a verified boundary.
+4. Cross-check node UIDs against item references, then derive road connectivity.
 5. Keep `.data` parsing separate because its record stream differs from the item-count layout.
 
 ## References

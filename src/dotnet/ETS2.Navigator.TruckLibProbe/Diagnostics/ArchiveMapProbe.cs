@@ -213,7 +213,12 @@ internal static class ArchiveMapProbe
                 MissingAuxSidecars: missingAux,
                 MissingDescSidecars: missingDesc,
                 UnresolvedReferenceCount: unresolved.Count,
+                MissingItemUidCount: unresolved.Count(reference =>
+                    reference.Classification == "missing_item_uid"),
+                ItemInstanceMismatchCount: unresolved.Count(reference =>
+                    reference.Classification == "item_instance_mismatch"),
                 UniqueMissingUidCount: unresolved
+                    .Where(reference => reference.Classification == "missing_item_uid")
                     .Select(reference => reference.MissingUid)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Count(),
@@ -235,7 +240,9 @@ internal static class ArchiveMapProbe
                 $"[ArchiveMapProbe] Nodes={nodes.Length}, MapItems={items.Length}, Roads={roads}, Prefabs={prefabs}");
             Console.WriteLine(
                 $"[ArchiveMapProbe] Unresolved={report.UnresolvedReferenceCount}, " +
-                $"unique UID={report.UniqueMissingUidCount}, " +
+                $"missing UID={report.MissingItemUidCount}, " +
+                $"unique missing UID={report.UniqueMissingUidCount}, " +
+                $"instance mismatch={report.ItemInstanceMismatchCount}, " +
                 $"BackwardItem={report.BackwardItemUnresolved}, ForwardItem={report.ForwardItemUnresolved}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
@@ -257,15 +264,29 @@ internal static class ArchiveMapProbe
         Map map,
         List<UnresolvedItemReference> unresolved)
     {
-        if (reference is null || map.MapItems.ContainsKey(reference.Uid))
+        if (reference is null)
         {
             return;
         }
 
-        unresolved.Add(new UnresolvedItemReference(
-            OwnerUid: FormatUid(ownerUid),
-            Field: field,
-            MissingUid: FormatUid(reference.Uid)));
+        if (!map.MapItems.TryGetValue(reference.Uid, out var canonicalItem))
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(reference.Uid),
+                Classification: "missing_item_uid"));
+            return;
+        }
+
+        if (!ReferenceEquals(reference, canonicalItem))
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(reference.Uid),
+                Classification: "item_instance_mismatch"));
+        }
     }
 
     private static List<string> FindMissingSidecars(
@@ -318,6 +339,8 @@ internal static class ArchiveMapProbe
         List<string> MissingAuxSidecars,
         List<string> MissingDescSidecars,
         int UnresolvedReferenceCount,
+        int MissingItemUidCount,
+        int ItemInstanceMismatchCount,
         int UniqueMissingUidCount,
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
@@ -326,5 +349,6 @@ internal static class ArchiveMapProbe
     private sealed record UnresolvedItemReference(
         string OwnerUid,
         string Field,
-        string MissingUid);
+        string MissingUid,
+        string Classification);
 }

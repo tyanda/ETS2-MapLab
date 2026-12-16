@@ -142,43 +142,16 @@ internal static class ArchiveMapProbe
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-            var missingData = FindMissingSidecars(baseFiles, fileSet, ".data");
-            var missingAux = FindMissingSidecars(baseFiles, fileSet, ".aux");
-            var missingDesc = FindMissingSidecars(baseFiles, fileSet, ".desc");
-
-            Console.WriteLine(
-                $"[ArchiveMapProbe] Объединённые файлы: base={sectorFileCounts[".base"]}, " +
-                $"data={sectorFileCounts[".data"]}, aux={sectorFileCounts[".aux"]}, " +
-                $"desc={sectorFileCounts[".desc"]}, snd={sectorFileCounts[".snd"]}, " +
-                $"layer={sectorFileCounts[".layer"]}");
-            Console.WriteLine(
-                $"[ArchiveMapProbe] Отсутствующие sidecar: data={missingData.Count}, " +
-                $"aux={missingAux.Count}, desc={missingDesc.Count}");
-
-            if (missingData.Count > 0 || missingAux.Count > 0 || missingDesc.Count > 0)
-            {
-                const string error =
-                    "Загрузка остановлена: отсутствуют обязательные .data, .aux или .desc для некоторых .base.";
-                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
-                WriteFailureReport(
-                    gameDirectory,
-                    archiveNames,
-                    errors,
-                    error,
-                    missingData,
-                    missingAux,
-                    missingDesc);
-                return 1;
-            }
-
-            var parsedSectors = new List<SectorCoordinate>();
+            var parsedSectorFiles = new List<(string Path, SectorCoordinate Coordinate)>();
             var invalidSectorFiles = new List<InvalidSectorFile>();
 
             foreach (var baseFile in baseFiles)
             {
                 try
                 {
-                    parsedSectors.Add(Sector.SectorCoordsFromSectorFilePath(baseFile));
+                    parsedSectorFiles.Add((
+                        baseFile,
+                        Sector.SectorCoordsFromSectorFilePath(baseFile)));
                 }
                 catch (Exception ex) when (ex is FormatException or ArgumentException)
                 {
@@ -197,7 +170,7 @@ internal static class ArchiveMapProbe
             {
                 Console.Error.WriteLine(
                     $"[ArchiveMapProbe] Некорректных имён .base: {invalidSectorFiles.Count}. " +
-                    "Эти файлы исключены из списка загружаемых секторов.");
+                    "Эти файлы исключены из проверки sidecar и загрузки секторов.");
                 foreach (var invalidFile in invalidSectorFiles.Take(20))
                 {
                     Console.Error.WriteLine(
@@ -212,11 +185,22 @@ internal static class ArchiveMapProbe
                 }
             }
 
-            var sectors = parsedSectors
+            var validBaseFiles = parsedSectorFiles
+                .Select(file => file.Path)
+                .ToArray();
+
+            var sectors = parsedSectorFiles
+                .Select(file => file.Coordinate)
                 .Distinct()
                 .OrderBy(sector => sector.X)
                 .ThenBy(sector => sector.Z)
                 .ToArray();
+
+            Console.WriteLine(
+                $"[ArchiveMapProbe] Объединённые файлы: base={sectorFileCounts[".base"]}, " +
+                $"data={sectorFileCounts[".data"]}, aux={sectorFileCounts[".aux"]}, " +
+                $"desc={sectorFileCounts[".desc"]}, snd={sectorFileCounts[".snd"]}, " +
+                $"layer={sectorFileCounts[".layer"]}");
 
             if (sectors.Length == 0)
             {
@@ -228,6 +212,31 @@ internal static class ArchiveMapProbe
                     errors,
                     error,
                     invalidSectorFiles: invalidSectorFiles);
+                return 1;
+            }
+
+            var missingData = FindMissingSidecars(validBaseFiles, fileSet, ".data");
+            var missingAux = FindMissingSidecars(validBaseFiles, fileSet, ".aux");
+            var missingDesc = FindMissingSidecars(validBaseFiles, fileSet, ".desc");
+
+            Console.WriteLine(
+                $"[ArchiveMapProbe] Отсутствующие sidecar у корректных секторов: " +
+                $"data={missingData.Count}, aux={missingAux.Count}, desc={missingDesc.Count}");
+
+            if (missingData.Count > 0 || missingAux.Count > 0 || missingDesc.Count > 0)
+            {
+                const string error =
+                    "Загрузка остановлена: отсутствуют обязательные .data, .aux или .desc для некоторых корректно распознанных .base.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(
+                    gameDirectory,
+                    archiveNames,
+                    errors,
+                    error,
+                    missingData,
+                    missingAux,
+                    missingDesc,
+                    invalidSectorFiles);
                 return 1;
             }
 

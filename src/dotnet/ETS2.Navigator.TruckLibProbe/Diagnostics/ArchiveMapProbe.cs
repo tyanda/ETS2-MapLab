@@ -478,13 +478,19 @@ internal static class ArchiveMapProbe
             return;
         }
 
+        var ownerLocation = GetOwnerNodeLocation(map, ownerUid);
+
         if (!map.MapItems.TryGetValue(reference.Uid, out var canonicalItem))
         {
             unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
-                Classification: "missing_item_uid"));
+                Classification: "missing_item_uid",
+                OwnerNodeX: ownerLocation.X,
+                OwnerNodeZ: ownerLocation.Z,
+                OwnerSectorX: ownerLocation.SectorX,
+                OwnerSectorZ: ownerLocation.SectorZ));
             return;
         }
 
@@ -494,8 +500,27 @@ internal static class ArchiveMapProbe
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
-                Classification: "item_instance_mismatch"));
+                Classification: "item_instance_mismatch",
+                OwnerNodeX: ownerLocation.X,
+                OwnerNodeZ: ownerLocation.Z,
+                OwnerSectorX: ownerLocation.SectorX,
+                OwnerSectorZ: ownerLocation.SectorZ));
         }
+    }
+
+    private static OwnerNodeLocation GetOwnerNodeLocation(Map map, ulong ownerUid)
+    {
+        if (!map.Nodes.TryGetValue(ownerUid, out var ownerNode))
+        {
+            return new OwnerNodeLocation(null, null, null, null);
+        }
+
+        var sector = Map.GetSectorOfCoordinate(ownerNode.Position);
+        return new OwnerNodeLocation(
+            ownerNode.Position.X,
+            ownerNode.Position.Z,
+            sector.X,
+            sector.Z);
     }
 
     private static ReferenceStatus CheckNodeReference(
@@ -708,11 +733,21 @@ internal static class ArchiveMapProbe
         string ExceptionType,
         string Message);
 
+    private sealed record OwnerNodeLocation(
+        float? X,
+        float? Z,
+        int? SectorX,
+        int? SectorZ);
+
     private sealed record MapReferenceDiagnostic(
         string OwnerUid,
         string Field,
         string? MissingUid,
         string Classification,
         string? ExpectedUid = null,
-        string? ActualUid = null);
+        string? ActualUid = null,
+        float? OwnerNodeX = null,
+        float? OwnerNodeZ = null,
+        int? OwnerSectorX = null,
+        int? OwnerSectorZ = null);
 }

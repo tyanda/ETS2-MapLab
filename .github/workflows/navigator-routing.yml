@@ -1,0 +1,27 @@
+name: Navigator routing
+
+on:
+  push:
+    branches:
+      - feature/navigator-trucklib-probe
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build TruckLib probe and routing project
+        run: dotnet build .\src\dotnet\ETS2.Navigator.TruckLibProbe\ETS2.Navigator.TruckLibProbe.csproj --configuration Release
+
+      - name: Test routing engine
+        run: dotnet test .\tests\dotnet\ETS2.Navigator.Routing.Tests\ETS2.Navigator.Routing.Tests.csproj --configuration Release

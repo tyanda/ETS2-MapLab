@@ -77,3 +77,8 @@ Use local folders under data/; only small synthetic fixtures and documentation m
 ## License
 
 No license has been assigned yet. All rights remain reserved by the respective owners.
+
+
+## Continuous integration
+
+The Windows Navigator routing workflow builds the TruckLib probe and runs the routing unit tests for this feature branch and pull requests targeting main.

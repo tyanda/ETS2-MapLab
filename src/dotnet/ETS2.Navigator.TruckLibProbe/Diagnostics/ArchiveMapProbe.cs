@@ -405,7 +405,7 @@ internal static class ArchiveMapProbe
                     reference.Field.StartsWith("Prefab.Nodes", StringComparison.Ordinal)),
                 BackwardItemUnresolved: unresolved.Count(reference => reference.Field == "BackwardItem"),
                 ForwardItemUnresolved: unresolved.Count(reference => reference.Field == "ForwardItem"),
-                SampleUnresolvedReferences: unresolved.Take(100).ToList());
+                UnresolvedReferences: unresolved.ToList());
 
             var outputPath = WriteReport(report);
 
@@ -689,7 +689,7 @@ internal static class ArchiveMapProbe
         int PrefabNodeReferenceIssues,
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
-        List<MapReferenceDiagnostic> SampleUnresolvedReferences);
+        List<MapReferenceDiagnostic> UnresolvedReferences);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,

@@ -83,18 +83,19 @@ internal static class ArchiveMapProbe
             if (errors.Count > 0)
             {
                 Console.Error.WriteLine(
-                    $"[ArchiveMapProbe] Аудит источников неполный: {errors.Count} ошибок открытия/перечисления.");
+                    $"[ArchiveMapProbe] Не удалось проверить {errors.Count} архивов. " +
+                    "Продолжаем с доступными источниками; результат будет помечен как неполный.");
                 foreach (var error in errors)
                 {
                     Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
                 }
-
-                return 1;
             }
 
             if (mapReaders.Count == 0)
             {
-                Console.Error.WriteLine("[ArchiveMapProbe] Не найдено архивов с /map/europe.");
+                const string error = "Не найдено ни одного доступного архива с /map/europe.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(gameDirectory, archiveNames, errors, error);
                 return 1;
             }
 
@@ -114,7 +115,9 @@ internal static class ArchiveMapProbe
 
             if (!assetLoader.FileExists("/map/europe.mbd"))
             {
-                Console.Error.WriteLine("[ArchiveMapProbe] /map/europe.mbd не найден в объединённом источнике.");
+                const string error = "/map/europe.mbd не найден в объединённом источнике.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(gameDirectory, archiveNames, errors, error);
                 return 1;
             }
 
@@ -154,13 +157,62 @@ internal static class ArchiveMapProbe
 
             if (missingData.Count > 0 || missingAux.Count > 0 || missingDesc.Count > 0)
             {
-                Console.Error.WriteLine(
-                    "[ArchiveMapProbe] Загрузка остановлена: отсутствуют обязательные .data, .aux или .desc для некоторых .base.");
+                const string error =
+                    "Загрузка остановлена: отсутствуют обязательные .data, .aux или .desc для некоторых .base.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(
+                    gameDirectory,
+                    archiveNames,
+                    errors,
+                    error,
+                    missingData,
+                    missingAux,
+                    missingDesc);
                 return 1;
             }
 
-            var sectors = baseFiles
-                .Select(Sector.SectorCoordsFromSectorFilePath)
+            var parsedSectors = new List<SectorCoordinate>();
+            var invalidSectorFiles = new List<InvalidSectorFile>();
+
+            foreach (var baseFile in baseFiles)
+            {
+                try
+                {
+                    parsedSectors.Add(Sector.SectorCoordsFromSectorFilePath(baseFile));
+                }
+                catch (Exception ex) when (ex is FormatException or ArgumentException)
+                {
+                    invalidSectorFiles.Add(new InvalidSectorFile(
+                        Path: baseFile,
+                        ExceptionType: ex.GetType().Name,
+                        Message: ex.Message));
+                }
+            }
+
+            invalidSectorFiles = invalidSectorFiles
+                .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (invalidSectorFiles.Count > 0)
+            {
+                Console.Error.WriteLine(
+                    $"[ArchiveMapProbe] Некорректных имён .base: {invalidSectorFiles.Count}. " +
+                    "Эти файлы исключены из списка загружаемых секторов.");
+                foreach (var invalidFile in invalidSectorFiles.Take(20))
+                {
+                    Console.Error.WriteLine(
+                        $"[ArchiveMapProbe]   {invalidFile.Path}: " +
+                        $"{invalidFile.ExceptionType}: {invalidFile.Message}");
+                }
+
+                if (invalidSectorFiles.Count > 20)
+                {
+                    Console.Error.WriteLine(
+                        $"[ArchiveMapProbe]   ... ещё {invalidSectorFiles.Count - 20} файлов; полный список в JSON.");
+                }
+            }
+
+            var sectors = parsedSectors
                 .Distinct()
                 .OrderBy(sector => sector.X)
                 .ThenBy(sector => sector.Z)
@@ -168,11 +220,18 @@ internal static class ArchiveMapProbe
 
             if (sectors.Length == 0)
             {
-                Console.Error.WriteLine("[ArchiveMapProbe] Не найдено ни одного .base сектора в объединённом источнике.");
+                const string error = "Не найдено ни одного корректно именованного .base сектора.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(
+                    gameDirectory,
+                    archiveNames,
+                    errors,
+                    error,
+                    invalidSectorFiles: invalidSectorFiles);
                 return 1;
             }
 
-            Console.WriteLine($"[ArchiveMapProbe] Загружаем секторов: {sectors.Length}");
+            Console.WriteLine($"[ArchiveMapProbe] Корректно распознано секторов: {sectors.Length}");
 
             uint mapFormatVersion;
             using (var stream = assetLoader.Open("/map/europe.mbd"))
@@ -189,6 +248,14 @@ internal static class ArchiveMapProbe
             var roads = items.OfType<Road>().Count();
             var prefabs = items.OfType<Prefab>().Count();
 
+            var loadedSectorCoordinates = map.Sectors.Keys.ToHashSet();
+            var failedSectors = sectors
+                .Where(sector => !loadedSectorCoordinates.Contains(sector))
+                .Select(sector => $"{Sector.SectorFileNameFromSectorCoords(sector)}.base")
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var loadedRequestedSectors = sectors.Length - failedSectors.Count;
+
             var unresolved = new List<UnresolvedItemReference>();
 
             foreach (var node in nodes)
@@ -197,14 +264,27 @@ internal static class ArchiveMapProbe
                 CheckReference(node.ForwardItem, node.Uid, "ForwardItem", map, unresolved);
             }
 
+            var archiveAuditComplete = errors.Count == 0;
+            var sectorLoadComplete = failedSectors.Count == 0;
+            var probeStatus = archiveAuditComplete &&
+                              sectorLoadComplete &&
+                              invalidSectorFiles.Count == 0
+                ? "complete"
+                : "partial";
+
             var report = new ArchiveMapProbeReport(
                 CreatedUtc: DateTimeOffset.UtcNow,
+                ProbeStatus: probeStatus,
+                ArchiveAuditComplete: archiveAuditComplete,
+                ArchiveErrors: errors,
                 GameDirectory: gameDirectory,
                 Archives: archiveNames,
                 MapFormatVersion: mapFormatVersion,
                 SectorFiles: sectorFileCounts,
                 RequestedSectors: sectors.Length,
-                LoadedSectors: map.Sectors.Count,
+                LoadedSectors: loadedRequestedSectors,
+                FailedSectors: failedSectors,
+                InvalidSectorFiles: invalidSectorFiles,
                 NodeCount: nodes.Length,
                 MapItemCount: items.Length,
                 RoadCount: roads,
@@ -226,16 +306,14 @@ internal static class ArchiveMapProbe
                 ForwardItemUnresolved: unresolved.Count(reference => reference.Field == "ForwardItem"),
                 SampleUnresolvedReferences: unresolved.Take(100).ToList());
 
-            var outputDirectory = "output";
-            Directory.CreateDirectory(outputDirectory);
-            var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
-            File.WriteAllText(
-                outputPath,
-                JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            var outputPath = WriteReport(report);
 
             Console.WriteLine($"[ArchiveMapProbe] Формат карты: {mapFormatVersion}");
             Console.WriteLine(
-                $"[ArchiveMapProbe] Загружено секторов: {map.Sectors.Count}/{sectors.Length}");
+                $"[ArchiveMapProbe] Загружено запрошенных секторов: {loadedRequestedSectors}/{sectors.Length}");
+            Console.WriteLine(
+                $"[ArchiveMapProbe] Не загружено секторов: {failedSectors.Count}; " +
+                $"некорректных имён: {invalidSectorFiles.Count}");
             Console.WriteLine(
                 $"[ArchiveMapProbe] Nodes={nodes.Length}, MapItems={items.Length}, Roads={roads}, Prefabs={prefabs}");
             Console.WriteLine(
@@ -244,9 +322,10 @@ internal static class ArchiveMapProbe
                 $"unique missing UID={report.UniqueMissingUidCount}, " +
                 $"instance mismatch={report.ItemInstanceMismatchCount}, " +
                 $"BackwardItem={report.BackwardItemUnresolved}, ForwardItem={report.ForwardItemUnresolved}");
+            Console.WriteLine($"[ArchiveMapProbe] Статус: {probeStatus}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
-            return map.Sectors.Count == sectors.Length ? 0 : 1;
+            return probeStatus == "complete" ? 0 : 1;
         }
         finally
         {
@@ -323,14 +402,61 @@ internal static class ArchiveMapProbe
 
     private static string FormatUid(ulong uid) => $"0x{uid:X16}";
 
+    private static string WriteReport(ArchiveMapProbeReport report)
+    {
+        var outputDirectory = "output";
+        Directory.CreateDirectory(outputDirectory);
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
+        File.WriteAllText(
+            outputPath,
+            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        return outputPath;
+    }
+
+    private static void WriteFailureReport(
+        string gameDirectory,
+        IEnumerable<string> archives,
+        IEnumerable<string> archiveErrors,
+        string error,
+        List<string>? missingDataSidecars = null,
+        List<string>? missingAuxSidecars = null,
+        List<string>? missingDescSidecars = null,
+        List<InvalidSectorFile>? invalidSectorFiles = null)
+    {
+        var report = new ArchiveMapProbeFailureReport(
+            CreatedUtc: DateTimeOffset.UtcNow,
+            ProbeStatus: "failed",
+            GameDirectory: gameDirectory,
+            Archives: archives.ToList(),
+            ArchiveErrors: archiveErrors.ToList(),
+            Error: error,
+            MissingDataSidecars: missingDataSidecars ?? [],
+            MissingAuxSidecars: missingAuxSidecars ?? [],
+            MissingDescSidecars: missingDescSidecars ?? [],
+            InvalidSectorFiles: invalidSectorFiles ?? []);
+
+        var outputDirectory = "output";
+        Directory.CreateDirectory(outputDirectory);
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
+        File.WriteAllText(
+            outputPath,
+            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine($"[ArchiveMapProbe] Диагностический JSON: {outputPath}");
+    }
+
     private sealed record ArchiveMapProbeReport(
         DateTimeOffset CreatedUtc,
+        string ProbeStatus,
+        bool ArchiveAuditComplete,
+        List<string> ArchiveErrors,
         string GameDirectory,
         List<string> Archives,
         uint MapFormatVersion,
         Dictionary<string, int> SectorFiles,
         int RequestedSectors,
         int LoadedSectors,
+        List<string> FailedSectors,
+        List<InvalidSectorFile> InvalidSectorFiles,
         int NodeCount,
         int MapItemCount,
         int RoadCount,
@@ -345,6 +471,23 @@ internal static class ArchiveMapProbe
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
         List<UnresolvedItemReference> SampleUnresolvedReferences);
+
+    private sealed record ArchiveMapProbeFailureReport(
+        DateTimeOffset CreatedUtc,
+        string ProbeStatus,
+        string GameDirectory,
+        List<string> Archives,
+        List<string> ArchiveErrors,
+        string Error,
+        List<string> MissingDataSidecars,
+        List<string> MissingAuxSidecars,
+        List<string> MissingDescSidecars,
+        List<InvalidSectorFile> InvalidSectorFiles);
+
+    private sealed record InvalidSectorFile(
+        string Path,
+        string ExceptionType,
+        string Message);
 
     private sealed record UnresolvedItemReference(
         string OwnerUid,

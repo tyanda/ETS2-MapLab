@@ -257,7 +257,7 @@ internal static class ArchiveMapProbe
             using (var stream = assetLoader.Open("/map/europe.mbd"))
             using (var binaryReader = new BinaryReader(stream))
             {
-                var header = new Header();
+                var header = new TruckLib.ScsMap.Header();
                 header.Deserialize(binaryReader);
                 mapFormatVersion = header.CoreMapVersion;
             }

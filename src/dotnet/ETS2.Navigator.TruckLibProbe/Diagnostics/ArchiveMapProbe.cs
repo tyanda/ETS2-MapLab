@@ -278,6 +278,66 @@ internal static class ArchiveMapProbe
 
             var unresolved = new List<UnresolvedItemReference>();
 
+            // Road endpoints must resolve to canonical nodes, and each endpoint
+            // must point back to the same road from the appropriate direction.
+            foreach (var road in items.OfType<Road>())
+            {
+                var backwardStatus = CheckNodeReference(
+                    road.Node, road.Uid, "Road.Node", map, unresolved);
+
+                var forwardStatus = CheckNodeReference(
+                    road.ForwardNode, road.Uid, "Road.ForwardNode", map, unresolved);
+
+                // Road.Node must be referenced by backwardNode.ForwardItem.
+                if (backwardStatus == ReferenceStatus.Canonical && road.Node is not null)
+                {
+                    var backwardNode = map.Nodes[road.Node.Uid];
+                    CheckBidirectionalLink(
+                        backwardNode.ForwardItem,
+                        road,
+                        backwardNode.Uid,
+                        "Node.ForwardItem",
+                        unresolved);
+                }
+
+                // Road.ForwardNode must be referenced by forwardNode.BackwardItem.
+                if (forwardStatus == ReferenceStatus.Canonical && road.ForwardNode is not null)
+                {
+                    var forwardNode = map.Nodes[road.ForwardNode.Uid];
+                    CheckBidirectionalLink(
+                        forwardNode.BackwardItem,
+                        road,
+                        forwardNode.Uid,
+                        "Node.BackwardItem",
+                        unresolved);
+                }
+            }
+
+            // Prefab node references are mandatory.
+            foreach (var prefab in items.OfType<Prefab>())
+            {
+                if (prefab.Nodes is null)
+                {
+                    unresolved.Add(new UnresolvedItemReference(
+                        OwnerUid: FormatUid(prefab.Uid),
+                        Field: "Prefab.Nodes",
+                        MissingUid: null,
+                        Classification: "null_required_reference"));
+                    continue;
+                }
+
+                for (int i = 0; i < prefab.Nodes.Count; i++)
+                {
+                    CheckNodeReference(
+                        prefab.Nodes[i],
+                        prefab.Uid,
+                        $"Prefab.Nodes[{i}]",
+                        map,
+                        unresolved);
+                }
+            }
+
+            // Node item references may legitimately be null at chain boundaries.
             foreach (var node in nodes)
             {
                 CheckReference(node.BackwardItem, node.Uid, "BackwardItem", map, unresolved);
@@ -315,13 +375,30 @@ internal static class ArchiveMapProbe
                 UnresolvedReferenceCount: unresolved.Count,
                 MissingItemUidCount: unresolved.Count(reference =>
                     reference.Classification == "missing_item_uid"),
+                MissingNodeUidCount: unresolved.Count(reference =>
+                    reference.Classification == "missing_node_uid"),
                 ItemInstanceMismatchCount: unresolved.Count(reference =>
                     reference.Classification == "item_instance_mismatch"),
+                NodeInstanceMismatchCount: unresolved.Count(reference =>
+                    reference.Classification == "node_instance_mismatch"),
+                NullRequiredReferenceCount: unresolved.Count(reference =>
+                    reference.Classification == "null_required_reference"),
+                InconsistentLinkCount: unresolved.Count(reference =>
+                    reference.Classification == "inconsistent_link"),
                 UniqueMissingUidCount: unresolved
                     .Where(reference => reference.Classification == "missing_item_uid")
                     .Select(reference => reference.MissingUid)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Count(),
+                UniqueMissingNodeUidCount: unresolved
+                    .Where(reference => reference.Classification == "missing_node_uid")
+                    .Select(reference => reference.MissingUid)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count(),
+                RoadNodeReferenceIssues: unresolved.Count(reference =>
+                    reference.Field is "Road.Node" or "Road.ForwardNode"),
+                PrefabNodeReferenceIssues: unresolved.Count(reference =>
+                    reference.Field.StartsWith("Prefab.Nodes", StringComparison.Ordinal)),
                 BackwardItemUnresolved: unresolved.Count(reference => reference.Field == "BackwardItem"),
                 ForwardItemUnresolved: unresolved.Count(reference => reference.Field == "ForwardItem"),
                 SampleUnresolvedReferences: unresolved.Take(100).ToList());
@@ -339,8 +416,14 @@ internal static class ArchiveMapProbe
             Console.WriteLine(
                 $"[ArchiveMapProbe] Unresolved={report.UnresolvedReferenceCount}, " +
                 $"missing UID={report.MissingItemUidCount}, " +
-                $"unique missing UID={report.UniqueMissingUidCount}, " +
-                $"instance mismatch={report.ItemInstanceMismatchCount}, " +
+                $"unique missing item UID={report.UniqueMissingUidCount}, " +
+                $"missing node UID={report.MissingNodeUidCount}, " +
+                $"item instance mismatch={report.ItemInstanceMismatchCount}, " +
+                $"node instance mismatch={report.NodeInstanceMismatchCount}, " +
+                $"null required={report.NullRequiredReferenceCount}, " +
+                $"inconsistent links={report.InconsistentLinkCount}, " +
+                $"Road endpoint issues={report.RoadNodeReferenceIssues}, " +
+                $"Prefab node issues={report.PrefabNodeReferenceIssues}, " +
                 $"BackwardItem={report.BackwardItemUnresolved}, ForwardItem={report.ForwardItemUnresolved}");
             Console.WriteLine($"[ArchiveMapProbe] Статус: {probeStatus}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
@@ -386,6 +469,87 @@ internal static class ArchiveMapProbe
                 MissingUid: FormatUid(reference.Uid),
                 Classification: "item_instance_mismatch"));
         }
+    }
+
+    private static ReferenceStatus CheckNodeReference(
+        INode? reference,
+        ulong ownerUid,
+        string field,
+        Map map,
+        List<UnresolvedItemReference> unresolved)
+    {
+        if (reference is null)
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: null,
+                Classification: "null_required_reference"));
+            return ReferenceStatus.NullRequired;
+        }
+
+        if (!map.Nodes.TryGetValue(reference.Uid, out var canonicalNode))
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(reference.Uid),
+                Classification: "missing_node_uid"));
+            return ReferenceStatus.MissingUid;
+        }
+
+        if (!ReferenceEquals(reference, canonicalNode))
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(reference.Uid),
+                Classification: "node_instance_mismatch"));
+            return ReferenceStatus.InstanceMismatch;
+        }
+
+        return ReferenceStatus.Canonical;
+    }
+
+    private static void CheckBidirectionalLink(
+        IMapObject? linkedItem,
+        Road expectedRoad,
+        ulong ownerUid,
+        string field,
+        List<UnresolvedItemReference> unresolved)
+    {
+        if (linkedItem is null)
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(expectedRoad.Uid),
+                Classification: "inconsistent_link",
+                ExpectedUid: FormatUid(expectedRoad.Uid)));
+            return;
+        }
+
+        if (linkedItem.Uid != expectedRoad.Uid)
+        {
+            unresolved.Add(new UnresolvedItemReference(
+                OwnerUid: FormatUid(ownerUid),
+                Field: field,
+                MissingUid: FormatUid(expectedRoad.Uid),
+                Classification: "inconsistent_link",
+                ExpectedUid: FormatUid(expectedRoad.Uid),
+                ActualUid: FormatUid(linkedItem.Uid)));
+        }
+
+        // Same UID with a different object instance is detected once by the
+        // general Node.BackwardItem / Node.ForwardItem canonical-reference pass.
+    }
+
+    private enum ReferenceStatus
+    {
+        Canonical,
+        NullRequired,
+        MissingUid,
+        InstanceMismatch
     }
 
     private static List<string> FindMissingSidecars(
@@ -486,8 +650,15 @@ internal static class ArchiveMapProbe
         List<string> MissingDescSidecars,
         int UnresolvedReferenceCount,
         int MissingItemUidCount,
+        int MissingNodeUidCount,
         int ItemInstanceMismatchCount,
+        int NodeInstanceMismatchCount,
+        int NullRequiredReferenceCount,
+        int InconsistentLinkCount,
         int UniqueMissingUidCount,
+        int UniqueMissingNodeUidCount,
+        int RoadNodeReferenceIssues,
+        int PrefabNodeReferenceIssues,
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
         List<UnresolvedItemReference> SampleUnresolvedReferences);
@@ -512,6 +683,8 @@ internal static class ArchiveMapProbe
     private sealed record UnresolvedItemReference(
         string OwnerUid,
         string Field,
-        string MissingUid,
-        string Classification);
+        string? MissingUid,
+        string Classification,
+        string? ExpectedUid = null,
+        string? ActualUid = null);
 }

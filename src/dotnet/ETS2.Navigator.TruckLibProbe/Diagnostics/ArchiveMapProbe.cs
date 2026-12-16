@@ -149,9 +149,20 @@ internal static class ArchiveMapProbe
             {
                 try
                 {
-                    parsedSectorFiles.Add((
-                        baseFile,
-                        Sector.SectorCoordsFromSectorFilePath(baseFile)));
+                    var coordinate = Sector.SectorCoordsFromSectorFilePath(baseFile);
+                    var actualName = Path.GetFileNameWithoutExtension(baseFile);
+                    var expectedName = Sector.SectorFileNameFromSectorCoords(coordinate);
+
+                    if (!string.Equals(
+                        actualName,
+                        expectedName,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new FormatException(
+                            $"Expected canonical sector name '{expectedName}.base'.");
+                    }
+
+                    parsedSectorFiles.Add((baseFile, coordinate));
                 }
                 catch (Exception ex) when (ex is FormatException or ArgumentException)
                 {

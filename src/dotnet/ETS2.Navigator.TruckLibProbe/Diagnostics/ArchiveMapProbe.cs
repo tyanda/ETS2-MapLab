@@ -34,6 +34,7 @@ internal static class ArchiveMapProbe
             return 2;
         }
 
+        var allReaders = new List<IHashFsReader>();
         var mapReaders = new List<IHashFsReader>();
         var archiveNames = new List<string>();
         var errors = new List<string>();
@@ -52,21 +53,25 @@ internal static class ArchiveMapProbe
                 {
                     reader = HashFsReader.Open(archivePath);
 
-                    if (reader.EntryExists("/map/europe") != EntryType.Directory)
-                    {
-                        continue;
-                    }
-
-                    // A directory entry alone is not enough: AssetLoader.GetFiles
-                    // needs a usable directory listing from each participating archive.
-                    reader.GetDirectoryListing(
-                        "/map/europe",
-                        filesOnly: true,
-                        returnAbsolute: true);
-
-                    mapReaders.Add(reader);
-                    archiveNames.Add(archiveName);
+                    // Keep every readable game archive in the shared AssetLoader.
+                    // Map sectors and their .scs sources are tracked separately below;
+                    // definitions and .ppd descriptors often live in def.scs/base.scs
+                    // archives which do not contain /map/europe themselves.
+                    allReaders.Add(reader);
                     retained = true;
+
+                    if (reader.EntryExists("/map/europe") == EntryType.Directory)
+                    {
+                        // A directory entry alone is not enough: AssetLoader.GetFiles
+                        // needs a usable directory listing from each participating archive.
+                        reader.GetDirectoryListing(
+                            "/map/europe",
+                            filesOnly: true,
+                            returnAbsolute: true);
+
+                        mapReaders.Add(reader);
+                        archiveNames.Add(archiveName);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -109,7 +114,7 @@ internal static class ArchiveMapProbe
             // AssetLoader queries file systems in array order. The previous archive
             // inventory found no duplicate sector-file paths between these archives,
             // so this order does not change the sector files selected for this run.
-            var fileSystems = mapReaders
+            var fileSystems = allReaders
                 .Cast<IFileSystem>()
                 .ToArray();
             var assetLoader = new AssetLoader(fileSystems);
@@ -551,7 +556,7 @@ internal static class ArchiveMapProbe
         }
         finally
         {
-            foreach (var reader in mapReaders)
+            foreach (var reader in allReaders)
             {
                 reader.Dispose();
             }

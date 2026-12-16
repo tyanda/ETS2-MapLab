@@ -1,0 +1,185 @@
+namespace ETS2.Navigator.Routing;
+
+public static class NavigationGraphCompiler
+{
+    private const int MaximumDiagnosticSamples = 100;
+    private const double CoordinateEpsilon = 1e-6;
+
+    public static NavigationGraphBuildResult Build(
+        IEnumerable<NavigationNode> sourceNodes,
+        IEnumerable<NavigationRoad> sourceRoads,
+        bool includeGpsAvoidRoads = false)
+    {
+        ArgumentNullException.ThrowIfNull(sourceNodes);
+        ArgumentNullException.ThrowIfNull(sourceRoads);
+
+        var diagnostics = new List<GraphBuildDiagnostic>(MaximumDiagnosticSamples);
+        int diagnosticCount = 0;
+
+        void AddDiagnostic(string code, string message, ulong? roadUid = null)
+        {
+            diagnosticCount++;
+            if (diagnostics.Count < MaximumDiagnosticSamples)
+            {
+                diagnostics.Add(new GraphBuildDiagnostic(code, message, roadUid));
+            }
+        }
+
+        var nodes = new Dictionary<ulong, NavigationNode>();
+        foreach (var node in sourceNodes)
+        {
+            if (!double.IsFinite(node.X) || !double.IsFinite(node.Z))
+            {
+                AddDiagnostic(
+                    "invalid_node_coordinate",
+                    $"Node 0x{node.Uid:X16} has a non-finite world coordinate.");
+                continue;
+            }
+
+            if (!nodes.TryAdd(node.Uid, node))
+            {
+                AddDiagnostic(
+                    "duplicate_node_uid",
+                    $"Node UID 0x{node.Uid:X16} occurs more than once.");
+            }
+        }
+
+        var inputRoads = sourceRoads.ToArray();
+        var edges = new List<NavigationEdge>(inputRoads.Length);
+        var seenRoadUids = new HashSet<ulong>();
+        int excludedGpsAvoid = 0;
+
+        foreach (var road in inputRoads.OrderBy(item => item.Uid))
+        {
+            if (!seenRoadUids.Add(road.Uid))
+            {
+                AddDiagnostic(
+                    "duplicate_road_uid",
+                    $"Road UID 0x{road.Uid:X16} occurs more than once.",
+                    road.Uid);
+                continue;
+            }
+
+            if (road.GpsAvoid && !includeGpsAvoidRoads)
+            {
+                excludedGpsAvoid++;
+                continue;
+            }
+
+            if (road.BackwardNodeUid is null || road.ForwardNodeUid is null)
+            {
+                AddDiagnostic(
+                    "missing_road_endpoint",
+                    $"Road 0x{road.Uid:X16} has a null endpoint reference.",
+                    road.Uid);
+                continue;
+            }
+
+            if (!double.IsFinite(road.LengthMeters) || road.LengthMeters <= 0)
+            {
+                AddDiagnostic(
+                    "invalid_road_length",
+                    $"Road 0x{road.Uid:X16} has invalid length {road.LengthMeters}.",
+                    road.Uid);
+                continue;
+            }
+
+            if (road.BackwardNodeUid.Value == road.ForwardNodeUid.Value)
+            {
+                AddDiagnostic(
+                    "self_loop_road",
+                    $"Road 0x{road.Uid:X16} connects a Node to itself.",
+                    road.Uid);
+                continue;
+            }
+
+            if (!nodes.ContainsKey(road.BackwardNodeUid.Value)
+                || !nodes.ContainsKey(road.ForwardNodeUid.Value))
+            {
+                AddDiagnostic(
+                    "unresolved_road_endpoint",
+                    $"Road 0x{road.Uid:X16} references a Node absent from the graph input.",
+                    road.Uid);
+                continue;
+            }
+
+            edges.Add(new NavigationEdge(
+                road.Uid,
+                road.BackwardNodeUid.Value,
+                road.ForwardNodeUid.Value,
+                road.LengthMeters,
+                road.RoadType ?? string.Empty));
+        }
+
+        var outgoingMutable = new Dictionary<ulong, List<NavigationEdge>>();
+        var destinations = new HashSet<ulong>();
+
+        foreach (var edge in edges)
+        {
+            if (!outgoingMutable.TryGetValue(edge.FromNodeUid, out var list))
+            {
+                list = [];
+                outgoingMutable.Add(edge.FromNodeUid, list);
+            }
+
+            list.Add(edge);
+            destinations.Add(edge.ToNodeUid);
+        }
+
+        var outgoing = outgoingMutable.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<NavigationEdge>)pair.Value
+                .OrderBy(edge => edge.RoadUid)
+                .ToArray());
+
+        var startNodes = outgoing.Keys.OrderBy(uid => uid).ToArray();
+        var destinationNodes = destinations.OrderBy(uid => uid).ToArray();
+
+        // Scale the straight-line heuristic down when a source Road length is
+        // shorter than its endpoint chord. This keeps A* admissible and consistent.
+        double heuristicScale = 1.0;
+        foreach (var edge in edges)
+        {
+            var from = nodes[edge.FromNodeUid];
+            var to = nodes[edge.ToNodeUid];
+            var chord = Distance(from.X, from.Z, to.X, to.Z);
+
+            if (chord > CoordinateEpsilon)
+            {
+                heuristicScale = Math.Min(
+                    heuristicScale,
+                    edge.LengthMeters / chord);
+            }
+        }
+
+        if (!double.IsFinite(heuristicScale) || heuristicScale < 0)
+        {
+            heuristicScale = 0;
+        }
+
+        heuristicScale = Math.Min(1.0, heuristicScale);
+
+        var graph = new NavigationGraph(
+            nodes,
+            outgoing,
+            edges.ToArray(),
+            startNodes,
+            destinationNodes,
+            heuristicScale);
+
+        return new NavigationGraphBuildResult(
+            graph,
+            inputRoads.Length,
+            edges.Count,
+            excludedGpsAvoid,
+            diagnosticCount,
+            diagnostics);
+    }
+
+    private static double Distance(double x1, double z1, double x2, double z2)
+    {
+        var dx = x2 - x1;
+        var dz = z2 - z1;
+        return Math.Sqrt(dx * dx + dz * dz);
+    }
+}

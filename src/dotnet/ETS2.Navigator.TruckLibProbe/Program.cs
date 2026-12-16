@@ -5,6 +5,8 @@ using System.Text.Json;
 using TruckLib;
 using TruckLib.ScsMap;
 using ETS2.Navigator.TruckLibProbe.Diagnostics;
+using ETS2.Navigator.Routing;
+using System.Globalization;
 
 namespace ETS2.Navigator.TruckLibProbe;
 
@@ -39,6 +41,43 @@ public class Program
             }
 
             return ArchiveInventory.Run(args[1]);
+        }
+
+        if (args.Length > 0
+            && string.Equals(args[0], "--route-archive-map", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length is < 6 or > 7 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Error.WriteLine(
+                    "[Route] Usage: --route-archive-map <ETS2 game directory> <startX> <startZ> <destinationX> <destinationZ> [maxSnapDistanceMeters]");
+                return 2;
+            }
+
+            if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var startX)
+                || !double.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var startZ)
+                || !double.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var destinationX)
+                || !double.TryParse(args[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var destinationZ))
+            {
+                Console.Error.WriteLine("[Route] Coordinates must be numeric ETS2 world X/Z values.");
+                return 2;
+            }
+
+            double maxSnapDistance = 250;
+            if (args.Length == 7
+                && (!double.TryParse(args[6], NumberStyles.Float, CultureInfo.InvariantCulture, out maxSnapDistance)
+                    || !double.IsFinite(maxSnapDistance)
+                    || maxSnapDistance <= 0))
+            {
+                Console.Error.WriteLine("[Route] maxSnapDistanceMeters must be a positive finite number.");
+                return 2;
+            }
+
+            var request = new RouteRequest(
+                new MapPoint(startX, startZ),
+                new MapPoint(destinationX, destinationZ),
+                maxSnapDistance);
+
+            return ArchiveMapProbe.Run(args[1], request);
         }
 
         if (args.Length > 0

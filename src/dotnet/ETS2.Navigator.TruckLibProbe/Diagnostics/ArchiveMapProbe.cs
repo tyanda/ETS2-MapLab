@@ -6,6 +6,7 @@ using System.Text.Json;
 using TruckLib;
 using TruckLib.HashFs;
 using TruckLib.ScsMap;
+using ETS2.Navigator.Routing;
 
 namespace ETS2.Navigator.TruckLibProbe.Diagnostics;
 
@@ -14,7 +15,7 @@ internal static class ArchiveMapProbe
     private static readonly string[] SectorExtensions =
         [".base", ".data", ".desc", ".aux", ".snd", ".layer"];
 
-    public static int Run(string gameDirectory)
+    public static int Run(string gameDirectory, RouteRequest? routeRequest = null)
     {
         if (!Directory.Exists(gameDirectory))
         {
@@ -433,6 +434,71 @@ internal static class ArchiveMapProbe
             Console.WriteLine($"[ArchiveMapProbe] Целостность ссылок: {integrityStatus}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
+            if (routeRequest is not null)
+            {
+                var roadItems = items.OfType<Road>().ToArray();
+
+                var routeNodes = roadItems
+                    .SelectMany(road => new[] { road.Node, road.ForwardNode })
+                    .Where(node => node is not null)
+                    .Select(node => new NavigationNode(
+                        node!.Uid,
+                        node.Position.X,
+                        node.Position.Z))
+                    .GroupBy(node => node.Uid)
+                    .Select(group => group.First())
+                    .ToArray();
+
+                var routeRoads = roadItems.Select(road => new NavigationRoad(
+                    road.Uid,
+                    road.Node?.Uid,
+                    road.ForwardNode?.Uid,
+                    road.Length,
+                    road.RoadType.ToString(),
+                    road.GpsAvoid));
+
+                var graphBuild = NavigationGraphCompiler.Build(routeNodes, routeRoads);
+                var route = ShortestPathRouter.FindShortestRoute(
+                    graphBuild.Graph,
+                    routeRequest.Start,
+                    routeRequest.Destination,
+                    routeRequest.MaximumSnapDistanceMeters);
+
+                var routeJsonPath = WriteNavigationRouteReport(
+                    gameDirectory,
+                    mapFormatVersion,
+                    probeStatus,
+                    integrityStatus,
+                    routeRequest,
+                    graphBuild,
+                    route,
+                    roadItems);
+
+                Console.WriteLine(
+                    $"[Route] Граф: nodes={graphBuild.Graph.Nodes.Count}, " +
+                    $"roads={graphBuild.IncludedRoadCount}/{graphBuild.InputRoadCount}, " +
+                    $"GPS-avoid excluded={graphBuild.ExcludedGpsAvoidRoadCount}, " +
+                    $"diagnostics={graphBuild.DiagnosticCount}");
+                Console.WriteLine($"[Route] JSON: {routeJsonPath}");
+
+                if (!route.Found)
+                {
+                    Console.Error.WriteLine($"[Route] Маршрут не найден: {route.FailureReason}");
+                    return 3;
+                }
+
+                Console.WriteLine(
+                    $"[Route] Кратчайший путь: {route.TotalDistanceMeters!.Value:F1} м, " +
+                    $"roads={route.Segments.Count}, expanded={route.ExpandedNodeCount}");
+                Console.WriteLine(
+                    $"[Route] Start Node=0x{route.StartSnap!.NodeUid:X16}, " +
+                    $"snap={route.StartSnap.DistanceMeters:F1} м; " +
+                    $"Destination Node=0x{route.DestinationSnap!.NodeUid:X16}, " +
+                    $"snap={route.DestinationSnap.DistanceMeters:F1} м");
+
+                return probeStatus == "complete" ? 0 : 1;
+            }
+
             return probeStatus == "complete" ? 0 : 1;
         }
         finally
@@ -442,6 +508,91 @@ internal static class ArchiveMapProbe
                 reader.Dispose();
             }
         }
+    }
+
+    private static string WriteNavigationRouteReport(
+        string gameDirectory,
+        uint mapFormatVersion,
+        string probeStatus,
+        string integrityStatus,
+        RouteRequest request,
+        NavigationGraphBuildResult graphBuild,
+        ShortestRouteResult route,
+        IReadOnlyList<Road> roads)
+    {
+        var roadsByUid = roads.ToDictionary(road => road.Uid);
+        var geometry = new List<object>();
+
+        foreach (var segment in route.Segments)
+        {
+            if (!roadsByUid.TryGetValue(segment.RoadUid, out var road))
+            {
+                continue;
+            }
+
+            int sampleCount = Math.Max(1, (int)Math.Ceiling(road.Length / 25.0));
+            for (int sampleIndex = 0; sampleIndex <= sampleCount; sampleIndex++)
+            {
+                if (geometry.Count > 0 && sampleIndex == 0)
+                {
+                    continue;
+                }
+
+                var point = road.InterpolateCurve((float)sampleIndex / sampleCount).Position;
+                geometry.Add(new
+                {
+                    X = point.X,
+                    Y = point.Y,
+                    Z = point.Z
+                });
+            }
+        }
+
+        if (route.Found && route.Segments.Count == 0 && route.PathNodes.Count == 1)
+        {
+            var point = route.PathNodes[0];
+            geometry.Add(new { X = point.X, Y = 0.0, Z = point.Z });
+        }
+
+        var report = new
+        {
+            CreatedUtc = DateTimeOffset.UtcNow,
+            Status = route.Found ? "route_found" : "no_route",
+            Objective = "shortest_distance",
+            MapFormatVersion = mapFormatVersion,
+            ProbeStatus = probeStatus,
+            IntegrityStatus = integrityStatus,
+            GameDirectory = gameDirectory,
+            LoadedRoadCount = roads.Count,
+            GraphNodeCount = graphBuild.Graph.Nodes.Count,
+            GraphEdgeCount = graphBuild.Graph.Edges.Count,
+            InputRoadCount = graphBuild.InputRoadCount,
+            ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
+            GraphDiagnosticCount = graphBuild.DiagnosticCount,
+            GraphDiagnosticSamples = graphBuild.DiagnosticSamples,
+            RequestedStart = request.Start,
+            RequestedDestination = request.Destination,
+            MaximumSnapDistanceMeters = request.MaximumSnapDistanceMeters,
+            StartSnap = route.StartSnap,
+            DestinationSnap = route.DestinationSnap,
+            TotalDistanceMeters = route.TotalDistanceMeters,
+            ExpandedNodeCount = route.ExpandedNodeCount,
+            FailureReason = route.FailureReason,
+            Segments = route.Segments,
+            GeometryWorldXZ = geometry
+        };
+
+        const string outputDirectory = "output";
+        Directory.CreateDirectory(outputDirectory);
+        string outputPath = Path.Combine(outputDirectory, "archive_navigation_route.json");
+        File.WriteAllText(
+            outputPath,
+            JsonSerializer.Serialize(report, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            }));
+
+        return outputPath;
     }
 
     private static string DetermineIntegrityStatus(

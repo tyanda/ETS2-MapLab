@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <PackageReference Include="TruckLib" Version="0.5.4" />
+    <ProjectReference Include="..\ETS2.Navigator.Routing\ETS2.Navigator.Routing.csproj" />
   </ItemGroup>
 </Project>

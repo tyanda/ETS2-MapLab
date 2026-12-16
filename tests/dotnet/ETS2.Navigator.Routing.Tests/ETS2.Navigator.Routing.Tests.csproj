@@ -15,6 +15,6 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ETS2.Navigator.Routing\ETS2.Navigator.Routing.csproj" />
+    <ProjectReference Include="..\..\..\src\dotnet\ETS2.Navigator.Routing\ETS2.Navigator.Routing.csproj" />
   </ItemGroup>
 </Project>

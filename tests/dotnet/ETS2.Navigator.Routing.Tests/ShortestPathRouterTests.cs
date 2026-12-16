@@ -1,3 +1,4 @@
+using Xunit;
 using ETS2.Navigator.Routing;
 
 namespace ETS2.Navigator.Routing.Tests;

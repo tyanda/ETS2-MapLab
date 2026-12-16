@@ -16,9 +16,9 @@ public sealed class ShortestPathRouterTests
         };
         var roads = new[]
         {
-            new NavigationRoad(10, 1, 3, 10, "direct", false),
-            new NavigationRoad(11, 1, 2, 4, "branch", false),
-            new NavigationRoad(12, 2, 3, 4, "branch", false)
+            new NavigationRoad(10, 1, 3, 10, "direct", false, NavigationRoadDirection.Bidirectional),
+            new NavigationRoad(11, 1, 2, 4, "branch", false, NavigationRoadDirection.Bidirectional),
+            new NavigationRoad(12, 2, 3, 4, "branch", false, NavigationRoadDirection.Bidirectional)
         };
 
         var graph = NavigationGraphCompiler.Build(nodes, roads).Graph;
@@ -34,7 +34,7 @@ public sealed class ShortestPathRouterTests
     }
 
     [Fact]
-    public void DoesNotInventReverseRoadDirection()
+    public void OneWayRoadDoesNotCreateAnInventedReverseArc()
     {
         var nodes = new[]
         {
@@ -43,7 +43,7 @@ public sealed class ShortestPathRouterTests
         };
         var roads = new[]
         {
-            new NavigationRoad(10, 1, 2, 100, "one_way", false)
+            new NavigationRoad(10, 1, 2, 100, "one_way", false, NavigationRoadDirection.ForwardOnly)
         };
 
         var graph = NavigationGraphCompiler.Build(nodes, roads).Graph;
@@ -64,6 +64,77 @@ public sealed class ShortestPathRouterTests
     }
 
     [Fact]
+    public void BidirectionalRoadCreatesBothTravelArcs()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 100, 0)
+        };
+        var roads = new[]
+        {
+            new NavigationRoad(10, 1, 2, 100, "two_way", false, NavigationRoadDirection.Bidirectional)
+        };
+
+        var build = NavigationGraphCompiler.Build(nodes, roads);
+
+        Assert.Equal(1, build.IncludedRoadCount);
+        Assert.Equal(2, build.DirectedEdgeCount);
+        Assert.Contains(build.Graph.Edges, edge => edge.FromNodeUid == 1 && edge.ToNodeUid == 2 && !edge.IsReverse);
+        Assert.Contains(build.Graph.Edges, edge => edge.FromNodeUid == 2 && edge.ToNodeUid == 1 && edge.IsReverse);
+
+        var reverse = ShortestPathRouter.FindShortestRoute(
+            build.Graph,
+            new MapPoint(100, 0),
+            new MapPoint(0, 0),
+            maximumSnapDistanceMeters: 10);
+
+        Assert.True(reverse.Found);
+        Assert.True(reverse.Segments[0].IsReverse);
+    }
+
+    [Fact]
+    public void ReverseOnlyRoadCreatesOnlyTheReverseArc()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 100, 0)
+        };
+        var roads = new[]
+        {
+            new NavigationRoad(10, 1, 2, 100, "reverse_only", false, NavigationRoadDirection.ReverseOnly)
+        };
+
+        var graph = NavigationGraphCompiler.Build(nodes, roads).Graph;
+
+        Assert.Single(graph.Edges);
+        Assert.Equal(2UL, graph.Edges[0].FromNodeUid);
+        Assert.Equal(1UL, graph.Edges[0].ToNodeUid);
+        Assert.True(graph.Edges[0].IsReverse);
+    }
+
+    [Fact]
+    public void UnknownDirectionIsNotSilentlyTreatedAsTwoWay()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 100, 0)
+        };
+        var roads = new[]
+        {
+            new NavigationRoad(10, 1, 2, 100, "unknown", false)
+        };
+
+        var result = NavigationGraphCompiler.Build(nodes, roads);
+
+        Assert.Empty(result.Graph.Edges);
+        Assert.Equal(1, result.ExcludedUnknownDirectionRoadCount);
+        Assert.Equal("unknown_road_direction", result.DiagnosticSamples[0].Code);
+    }
+
+    [Fact]
     public void AvoidsGpsAvoidRoadsUnlessExplicitlyIncluded()
     {
         var nodes = new[]
@@ -74,9 +145,9 @@ public sealed class ShortestPathRouterTests
         };
         var roads = new[]
         {
-            new NavigationRoad(10, 1, 3, 1, "gps_avoid", true),
-            new NavigationRoad(11, 1, 2, 60, "normal", false),
-            new NavigationRoad(12, 2, 3, 60, "normal", false)
+            new NavigationRoad(10, 1, 3, 1, "gps_avoid", true, NavigationRoadDirection.Bidirectional),
+            new NavigationRoad(11, 1, 2, 60, "normal", false, NavigationRoadDirection.Bidirectional),
+            new NavigationRoad(12, 2, 3, 60, "normal", false, NavigationRoadDirection.Bidirectional)
         };
 
         var defaultBuild = NavigationGraphCompiler.Build(nodes, roads);
@@ -109,7 +180,7 @@ public sealed class ShortestPathRouterTests
         };
         var roads = new[]
         {
-            new NavigationRoad(10, 1, 2, 100, "road", false)
+            new NavigationRoad(10, 1, 2, 100, "road", false, NavigationRoadDirection.ForwardOnly)
         };
 
         var graph = NavigationGraphCompiler.Build(nodes, roads).Graph;
@@ -133,7 +204,7 @@ public sealed class ShortestPathRouterTests
         };
         var roads = new[]
         {
-            new NavigationRoad(10, 1, 2, double.NaN, "invalid", false)
+            new NavigationRoad(10, 1, 2, double.NaN, "invalid", false, NavigationRoadDirection.ForwardOnly)
         };
 
         var result = NavigationGraphCompiler.Build(nodes, roads);

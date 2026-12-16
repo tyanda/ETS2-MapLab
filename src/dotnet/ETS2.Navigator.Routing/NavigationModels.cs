@@ -4,20 +4,31 @@ public readonly record struct MapPoint(double X, double Z);
 
 public sealed record NavigationNode(ulong Uid, double X, double Z);
 
+public enum NavigationRoadDirection
+{
+    Unknown = 0,
+    ForwardOnly = 1,
+    ReverseOnly = 2,
+    Bidirectional = 3,
+    Closed = 4
+}
+
 public sealed record NavigationRoad(
     ulong Uid,
     ulong? BackwardNodeUid,
     ulong? ForwardNodeUid,
     double LengthMeters,
     string RoadType,
-    bool GpsAvoid);
+    bool GpsAvoid,
+    NavigationRoadDirection Direction = NavigationRoadDirection.Unknown);
 
 public sealed record NavigationEdge(
     ulong RoadUid,
     ulong FromNodeUid,
     ulong ToNodeUid,
     double LengthMeters,
-    string RoadType);
+    string RoadType,
+    bool IsReverse = false);
 
 public sealed record GraphBuildDiagnostic(
     string Code,
@@ -60,5 +71,10 @@ public sealed record NavigationGraphBuildResult(
     int InputRoadCount,
     int IncludedRoadCount,
     int ExcludedGpsAvoidRoadCount,
+    int ExcludedUnknownDirectionRoadCount,
+    int ClosedRoadCount,
     int DiagnosticCount,
-    IReadOnlyList<GraphBuildDiagnostic> DiagnosticSamples);
+    IReadOnlyList<GraphBuildDiagnostic> DiagnosticSamples)
+{
+    public int DirectedEdgeCount => Graph.Edges.Count;
+}

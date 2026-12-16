@@ -303,17 +303,6 @@ internal static class ArchiveMapProbe
                 .ToList();
             var loadedRequestedSectors = sectors.Length - failedSectors.Count;
 
-            navigationGraphPath = WriteNavigationGraphReport(
-                gameDirectory,
-                mapFormatVersion,
-                sectors.Length,
-                loadedRequestedSectors,
-                probeStatus: "building",
-                roadItems,
-                graphBuild,
-                connectivity,
-                roadDirectionCatalog.Warnings);
-
             var unresolved = new List<MapReferenceDiagnostic>();
 
             // Road endpoints must resolve to canonical nodes, and each endpoint
@@ -389,6 +378,16 @@ internal static class ArchiveMapProbe
                               invalidSectorFiles.Count == 0
                 ? "complete"
                 : "partial";
+            navigationGraphPath = WriteNavigationGraphReport(
+                gameDirectory,
+                mapFormatVersion,
+                sectors.Length,
+                loadedRequestedSectors,
+                probeStatus,
+                roadItems,
+                graphBuild,
+                connectivity,
+                roadDirectionCatalog.Warnings);
             var integrityStatus = DetermineIntegrityStatus(unresolved);
             if (integrityStatus != "degraded"
                 && (graphBuild.DiagnosticCount > 0

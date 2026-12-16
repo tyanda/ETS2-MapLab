@@ -478,10 +478,9 @@ internal static class ArchiveMapProbe
             return;
         }
 
-        var ownerLocation = GetOwnerNodeLocation(map, ownerUid);
-
         if (!map.MapItems.TryGetValue(reference.Uid, out var canonicalItem))
         {
+            var ownerLocation = GetOwnerNodeLocation(map, ownerUid);
             unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
@@ -496,6 +495,7 @@ internal static class ArchiveMapProbe
 
         if (!ReferenceEquals(reference, canonicalItem))
         {
+            var ownerLocation = GetOwnerNodeLocation(map, ownerUid);
             unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,

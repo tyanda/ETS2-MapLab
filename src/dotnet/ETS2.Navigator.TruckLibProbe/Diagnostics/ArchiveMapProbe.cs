@@ -276,7 +276,7 @@ internal static class ArchiveMapProbe
                 .ToList();
             var loadedRequestedSectors = sectors.Length - failedSectors.Count;
 
-            var unresolved = new List<UnresolvedItemReference>();
+            var unresolved = new List<MapReferenceDiagnostic>();
 
             // Road endpoints must resolve to canonical nodes, and each endpoint
             // must point back to the same road from the appropriate direction.
@@ -318,7 +318,7 @@ internal static class ArchiveMapProbe
             {
                 if (prefab.Nodes is null)
                 {
-                    unresolved.Add(new UnresolvedItemReference(
+                    unresolved.Add(new MapReferenceDiagnostic(
                         OwnerUid: FormatUid(prefab.Uid),
                         Field: "Prefab.Nodes",
                         MissingUid: null,
@@ -351,10 +351,12 @@ internal static class ArchiveMapProbe
                               invalidSectorFiles.Count == 0
                 ? "complete"
                 : "partial";
+            var integrityStatus = DetermineIntegrityStatus(unresolved);
 
             var report = new ArchiveMapProbeReport(
                 CreatedUtc: DateTimeOffset.UtcNow,
                 ProbeStatus: probeStatus,
+                IntegrityStatus: integrityStatus,
                 ArchiveAuditComplete: archiveAuditComplete,
                 ArchiveErrors: errors,
                 GameDirectory: gameDirectory,
@@ -425,7 +427,8 @@ internal static class ArchiveMapProbe
                 $"Road endpoint issues={report.RoadNodeReferenceIssues}, " +
                 $"Prefab node issues={report.PrefabNodeReferenceIssues}, " +
                 $"BackwardItem={report.BackwardItemUnresolved}, ForwardItem={report.ForwardItemUnresolved}");
-            Console.WriteLine($"[ArchiveMapProbe] Статус: {probeStatus}");
+            Console.WriteLine($"[ArchiveMapProbe] Статус загрузки: {probeStatus}");
+            Console.WriteLine($"[ArchiveMapProbe] Целостность ссылок: {integrityStatus}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
             return probeStatus == "complete" ? 0 : 1;
@@ -439,12 +442,34 @@ internal static class ArchiveMapProbe
         }
     }
 
+    private static string DetermineIntegrityStatus(
+        List<MapReferenceDiagnostic> diagnostics)
+    {
+        if (diagnostics.Any(diagnostic =>
+            diagnostic.Classification is
+                "null_required_reference" or
+                "inconsistent_link" or
+                "item_instance_mismatch" or
+                "node_instance_mismatch"))
+        {
+            return "degraded";
+        }
+
+        if (diagnostics.Any(diagnostic =>
+            diagnostic.Classification is "missing_item_uid" or "missing_node_uid"))
+        {
+            return "partial";
+        }
+
+        return "clean";
+    }
+
     private static void CheckReference(
         IMapObject? reference,
         ulong ownerUid,
         string field,
         Map map,
-        List<UnresolvedItemReference> unresolved)
+        List<MapReferenceDiagnostic> unresolved)
     {
         if (reference is null)
         {
@@ -453,7 +478,7 @@ internal static class ArchiveMapProbe
 
         if (!map.MapItems.TryGetValue(reference.Uid, out var canonicalItem))
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
@@ -463,7 +488,7 @@ internal static class ArchiveMapProbe
 
         if (!ReferenceEquals(reference, canonicalItem))
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
@@ -476,11 +501,11 @@ internal static class ArchiveMapProbe
         ulong ownerUid,
         string field,
         Map map,
-        List<UnresolvedItemReference> unresolved)
+        List<MapReferenceDiagnostic> unresolved)
     {
         if (reference is null)
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: null,
@@ -490,7 +515,7 @@ internal static class ArchiveMapProbe
 
         if (!map.Nodes.TryGetValue(reference.Uid, out var canonicalNode))
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
@@ -500,7 +525,7 @@ internal static class ArchiveMapProbe
 
         if (!ReferenceEquals(reference, canonicalNode))
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(reference.Uid),
@@ -516,11 +541,11 @@ internal static class ArchiveMapProbe
         Road expectedRoad,
         ulong ownerUid,
         string field,
-        List<UnresolvedItemReference> unresolved)
+        List<MapReferenceDiagnostic> unresolved)
     {
         if (linkedItem is null)
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(expectedRoad.Uid),
@@ -531,7 +556,7 @@ internal static class ArchiveMapProbe
 
         if (linkedItem.Uid != expectedRoad.Uid)
         {
-            unresolved.Add(new UnresolvedItemReference(
+            unresolved.Add(new MapReferenceDiagnostic(
                 OwnerUid: FormatUid(ownerUid),
                 Field: field,
                 MissingUid: FormatUid(expectedRoad.Uid),
@@ -631,6 +656,7 @@ internal static class ArchiveMapProbe
     private sealed record ArchiveMapProbeReport(
         DateTimeOffset CreatedUtc,
         string ProbeStatus,
+        string IntegrityStatus,
         bool ArchiveAuditComplete,
         List<string> ArchiveErrors,
         string GameDirectory,
@@ -661,7 +687,7 @@ internal static class ArchiveMapProbe
         int PrefabNodeReferenceIssues,
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
-        List<UnresolvedItemReference> SampleUnresolvedReferences);
+        List<MapReferenceDiagnostic> SampleUnresolvedReferences);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,
@@ -680,7 +706,7 @@ internal static class ArchiveMapProbe
         string ExceptionType,
         string Message);
 
-    private sealed record UnresolvedItemReference(
+    private sealed record MapReferenceDiagnostic(
         string OwnerUid,
         string Field,
         string? MissingUid,

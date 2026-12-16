@@ -390,11 +390,13 @@ internal static class ArchiveMapProbe
                 UniqueMissingUidCount: unresolved
                     .Where(reference => reference.Classification == "missing_item_uid")
                     .Select(reference => reference.MissingUid)
+                    .OfType<string>()
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Count(),
                 UniqueMissingNodeUidCount: unresolved
                     .Where(reference => reference.Classification == "missing_node_uid")
                     .Select(reference => reference.MissingUid)
+                    .OfType<string>()
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Count(),
                 RoadNodeReferenceIssues: unresolved.Count(reference =>

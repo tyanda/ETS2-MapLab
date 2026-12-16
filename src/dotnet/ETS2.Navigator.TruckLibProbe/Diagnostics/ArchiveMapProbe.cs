@@ -490,11 +490,16 @@ internal static class ArchiveMapProbe
                 Console.WriteLine(
                     $"[Route] Кратчайший путь: {route.TotalDistanceMeters!.Value:F1} м, " +
                     $"roads={route.Segments.Count}, expanded={route.ExpandedNodeCount}");
+                var startSnap = route.StartSnap
+                    ?? throw new InvalidOperationException("A found route must include a start snap.");
+                var destinationSnap = route.DestinationSnap
+                    ?? throw new InvalidOperationException("A found route must include a destination snap.");
+
                 Console.WriteLine(
-                    $"[Route] Start Node=0x{route.StartSnap!.NodeUid:X16}, " +
-                    $"snap={route.StartSnap.DistanceMeters:F1} м; " +
-                    $"Destination Node=0x{route.DestinationSnap!.NodeUid:X16}, " +
-                    $"snap={route.DestinationSnap.DistanceMeters:F1} м");
+                    $"[Route] Start Node=0x{startSnap.NodeUid:X16}, " +
+                    $"snap={startSnap.DistanceMeters:F1} м; " +
+                    $"Destination Node=0x{destinationSnap.NodeUid:X16}, " +
+                    $"snap={destinationSnap.DistanceMeters:F1} м");
 
                 return probeStatus == "complete" ? 0 : 1;
             }

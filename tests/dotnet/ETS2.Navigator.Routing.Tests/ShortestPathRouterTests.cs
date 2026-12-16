@@ -27,7 +27,7 @@ public sealed class ShortestPathRouterTests
             new MapPoint(2, 0));
 
         Assert.True(route.Found);
-        Assert.Equal(8, route.TotalDistanceMeters);
+        Assert.Equal(8d, route.TotalDistanceMeters!.Value);
         Assert.Equal(new ulong[] { 11, 12 }, route.Segments.Select(edge => edge.RoadUid));
         Assert.Equal(new ulong[] { 1, 2, 3 }, route.PathNodes.Select(node => node.Uid));
     }
@@ -50,11 +50,13 @@ public sealed class ShortestPathRouterTests
         var forward = ShortestPathRouter.FindShortestRoute(
             graph,
             new MapPoint(0, 0),
-            new MapPoint(100, 0));
+            new MapPoint(100, 0),
+            maximumSnapDistanceMeters: 10);
         var reverse = ShortestPathRouter.FindShortestRoute(
             graph,
             new MapPoint(100, 0),
-            new MapPoint(0, 0));
+            new MapPoint(0, 0),
+            maximumSnapDistanceMeters: 10);
 
         Assert.True(forward.Found);
         Assert.False(reverse.Found);
@@ -92,8 +94,8 @@ public sealed class ShortestPathRouterTests
             new MapPoint(100, 0));
 
         Assert.Equal(1, defaultBuild.ExcludedGpsAvoidRoadCount);
-        Assert.Equal(120, defaultRoute.TotalDistanceMeters);
-        Assert.Equal(1, inclusiveRoute.TotalDistanceMeters);
+        Assert.Equal(120d, defaultRoute.TotalDistanceMeters!.Value);
+        Assert.Equal(1d, inclusiveRoute.TotalDistanceMeters!.Value);
     }
 
     [Fact]
@@ -117,7 +119,7 @@ public sealed class ShortestPathRouterTests
             maximumSnapDistanceMeters: 250);
 
         Assert.False(route.Found);
-        Assert.Contains("snap limit", route.FailureReason);
+        Assert.Contains("snap limit", route.FailureReason!);
     }
 
     [Fact]

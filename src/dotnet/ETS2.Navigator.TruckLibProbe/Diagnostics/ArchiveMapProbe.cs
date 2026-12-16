@@ -266,8 +266,34 @@ internal static class ArchiveMapProbe
             var map = Map.Open("/map/europe.mbd", assetLoader, sectors);
             var nodes = map.Nodes.Values.ToArray();
             var items = map.MapItems.Values.ToArray();
-            var roads = items.OfType<Road>().Count();
+            var roadItems = items.OfType<Road>().ToArray();
+            var roads = roadItems.Length;
             var prefabs = items.OfType<Prefab>().Count();
+
+            var roadDirectionCatalog = RoadDirectionCatalog.Load(assetLoader);
+            var routeNodes = roadItems
+                .SelectMany(road => new[] { road.Node, road.ForwardNode })
+                .Where(node => node is not null)
+                .Select(node => new NavigationNode(
+                    node!.Uid,
+                    node.Position.X,
+                    node.Position.Z))
+                .GroupBy(node => node.Uid)
+                .Select(group => group.First())
+                .ToArray();
+
+            var routeRoads = roadItems.Select(road => new NavigationRoad(
+                road.Uid,
+                road.Node?.Uid,
+                road.ForwardNode?.Uid,
+                road.Length,
+                road.RoadType.ToString(),
+                road.GpsAvoid,
+                roadDirectionCatalog.Resolve(road)));
+
+            var graphBuild = NavigationGraphCompiler.Build(routeNodes, routeRoads);
+            var connectivity = GraphConnectivityAnalyzer.Analyze(graphBuild.Graph);
+            string navigationGraphPath = string.Empty;
 
             var loadedSectorCoordinates = map.Sectors.Keys.ToHashSet();
             var failedSectors = sectors
@@ -276,6 +302,17 @@ internal static class ArchiveMapProbe
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             var loadedRequestedSectors = sectors.Length - failedSectors.Count;
+
+            navigationGraphPath = WriteNavigationGraphReport(
+                gameDirectory,
+                mapFormatVersion,
+                sectors.Length,
+                loadedRequestedSectors,
+                probeStatus: "building",
+                roadItems,
+                graphBuild,
+                connectivity,
+                roadDirectionCatalog.Warnings);
 
             var unresolved = new List<MapReferenceDiagnostic>();
 
@@ -353,6 +390,13 @@ internal static class ArchiveMapProbe
                 ? "complete"
                 : "partial";
             var integrityStatus = DetermineIntegrityStatus(unresolved);
+            if (integrityStatus != "degraded"
+                && (graphBuild.DiagnosticCount > 0
+                    || graphBuild.ExcludedUnknownDirectionRoadCount > 0
+                    || roadDirectionCatalog.Warnings.Count > 0))
+            {
+                integrityStatus = "partial";
+            }
 
             var report = new ArchiveMapProbeReport(
                 CreatedUtc: DateTimeOffset.UtcNow,
@@ -406,7 +450,18 @@ internal static class ArchiveMapProbe
                     reference.Field.StartsWith("Prefab.Nodes", StringComparison.Ordinal)),
                 BackwardItemUnresolved: unresolved.Count(reference => reference.Field == "BackwardItem"),
                 ForwardItemUnresolved: unresolved.Count(reference => reference.Field == "ForwardItem"),
-                UnresolvedReferences: unresolved.ToList());
+                UnresolvedReferences: unresolved.ToList(),
+                GraphNodeCount: graphBuild.Graph.Nodes.Count,
+                GraphDirectedEdgeCount: graphBuild.DirectedEdgeCount,
+                IncludedRoadCount: graphBuild.IncludedRoadCount,
+                ExcludedGpsAvoidRoadCount: graphBuild.ExcludedGpsAvoidRoadCount,
+                ExcludedUnknownDirectionRoadCount: graphBuild.ExcludedUnknownDirectionRoadCount,
+                ClosedRoadCount: graphBuild.ClosedRoadCount,
+                GraphDiagnosticCount: graphBuild.DiagnosticCount,
+                Connectivity: connectivity,
+                GraphDiagnostics: graphBuild.DiagnosticSamples.ToList(),
+                DirectionWarnings: roadDirectionCatalog.Warnings.ToList(),
+                NavigationGraphPath: navigationGraphPath);
 
             var outputPath = WriteReport(report);
 
@@ -431,33 +486,22 @@ internal static class ArchiveMapProbe
                 $"Prefab node issues={report.PrefabNodeReferenceIssues}, " +
                 $"BackwardItem={report.BackwardItemUnresolved}, ForwardItem={report.ForwardItemUnresolved}");
             Console.WriteLine($"[ArchiveMapProbe] Статус загрузки: {probeStatus}");
-            Console.WriteLine($"[ArchiveMapProbe] Целостность ссылок: {integrityStatus}");
+            Console.WriteLine($"[ArchiveMapProbe] Целостность ссылок и графа: {integrityStatus}");
+            Console.WriteLine(
+                $"[Graph] nodes={graphBuild.Graph.Nodes.Count}, directedEdges={graphBuild.DirectedEdgeCount}, " +
+                $"roadsIncluded={graphBuild.IncludedRoadCount}/{graphBuild.InputRoadCount}, " +
+                $"gpsAvoid={graphBuild.ExcludedGpsAvoidRoadCount}, " +
+                $"unknownDirection={graphBuild.ExcludedUnknownDirectionRoadCount}, " +
+                $"closed={graphBuild.ClosedRoadCount}");
+            Console.WriteLine(
+                $"[Graph] weakComponents={connectivity.WeakComponentCount}, " +
+                $"isolatedNodes={connectivity.IsolatedNodeCount}, " +
+                $"largestComponent={connectivity.LargestComponentNodeCount}");
+            Console.WriteLine($"[Graph] Экспорт графа: {navigationGraphPath}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
             if (routeRequest is not null)
             {
-                var roadItems = items.OfType<Road>().ToArray();
-
-                var routeNodes = roadItems
-                    .SelectMany(road => new[] { road.Node, road.ForwardNode })
-                    .Where(node => node is not null)
-                    .Select(node => new NavigationNode(
-                        node!.Uid,
-                        node.Position.X,
-                        node.Position.Z))
-                    .GroupBy(node => node.Uid)
-                    .Select(group => group.First())
-                    .ToArray();
-
-                var routeRoads = roadItems.Select(road => new NavigationRoad(
-                    road.Uid,
-                    road.Node?.Uid,
-                    road.ForwardNode?.Uid,
-                    road.Length,
-                    road.RoadType.ToString(),
-                    road.GpsAvoid));
-
-                var graphBuild = NavigationGraphCompiler.Build(routeNodes, routeRoads);
                 var route = ShortestPathRouter.FindShortestRoute(
                     graphBuild.Graph,
                     routeRequest.Start,
@@ -515,6 +559,76 @@ internal static class ArchiveMapProbe
         }
     }
 
+    private static string WriteNavigationGraphReport(
+        string gameDirectory,
+        uint mapFormatVersion,
+        int requestedSectors,
+        int loadedSectors,
+        string probeStatus,
+        IReadOnlyList<Road> roads,
+        NavigationGraphBuildResult graphBuild,
+        GraphConnectivityReport connectivity,
+        IReadOnlyList<string> directionWarnings)
+    {
+        var roadGeometry = roads.Select(road =>
+        {
+            int sampleCount = Math.Max(1, (int)Math.Ceiling(road.Length / 50.0));
+            var points = new List<object>(sampleCount + 1);
+
+            for (int sampleIndex = 0; sampleIndex <= sampleCount; sampleIndex++)
+            {
+                var point = road.InterpolateCurve((float)sampleIndex / sampleCount).Position;
+                points.Add(new { X = point.X, Y = point.Y, Z = point.Z });
+            }
+
+            return new
+            {
+                RoadUid = road.Uid,
+                RoadType = road.RoadType.ToString(),
+                LengthMeters = road.Length,
+                GpsAvoid = road.GpsAvoid,
+                ShowInUiMap = road.ShowInUiMap,
+                Points = points
+            };
+        }).ToArray();
+
+        var report = new
+        {
+            CreatedUtc = DateTimeOffset.UtcNow,
+            GameDirectory = gameDirectory,
+            MapFormatVersion = mapFormatVersion,
+            ProbeStatus = probeStatus,
+            RequestedSectors = requestedSectors,
+            LoadedSectors = loadedSectors,
+            GraphNodeCount = graphBuild.Graph.Nodes.Count,
+            DirectedEdgeCount = graphBuild.DirectedEdgeCount,
+            InputRoadCount = graphBuild.InputRoadCount,
+            IncludedRoadCount = graphBuild.IncludedRoadCount,
+            ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
+            ExcludedUnknownDirectionRoadCount = graphBuild.ExcludedUnknownDirectionRoadCount,
+            ClosedRoadCount = graphBuild.ClosedRoadCount,
+            GraphDiagnosticCount = graphBuild.DiagnosticCount,
+            GraphDiagnostics = graphBuild.DiagnosticSamples,
+            DirectionWarnings = directionWarnings,
+            Connectivity = connectivity,
+            Nodes = graphBuild.Graph.Nodes.Values,
+            Edges = graphBuild.Graph.Edges,
+            Roads = roadGeometry
+        };
+
+        const string outputDirectory = "output";
+        Directory.CreateDirectory(outputDirectory);
+        string outputPath = Path.Combine(outputDirectory, "archive_navigation_graph.json");
+        File.WriteAllText(
+            outputPath,
+            JsonSerializer.Serialize(report, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            }));
+
+        return outputPath;
+    }
+
     private static string WriteNavigationRouteReport(
         string gameDirectory,
         uint mapFormatVersion,
@@ -543,7 +657,13 @@ internal static class ArchiveMapProbe
                     continue;
                 }
 
-                var point = road.InterpolateCurve((float)sampleIndex / sampleCount).Position;
+                var curveT = (float)sampleIndex / sampleCount;
+                if (segment.IsReverse)
+                {
+                    curveT = 1f - curveT;
+                }
+
+                var point = road.InterpolateCurve(curveT).Position;
                 geometry.Add(new
                 {
                     X = point.X,
@@ -870,7 +990,18 @@ internal static class ArchiveMapProbe
         int PrefabNodeReferenceIssues,
         int BackwardItemUnresolved,
         int ForwardItemUnresolved,
-        List<MapReferenceDiagnostic> UnresolvedReferences);
+        List<MapReferenceDiagnostic> UnresolvedReferences,
+        int GraphNodeCount,
+        int GraphDirectedEdgeCount,
+        int IncludedRoadCount,
+        int ExcludedGpsAvoidRoadCount,
+        int ExcludedUnknownDirectionRoadCount,
+        int ClosedRoadCount,
+        int GraphDiagnosticCount,
+        GraphConnectivityReport Connectivity,
+        List<GraphBuildDiagnostic> GraphDiagnostics,
+        List<string> DirectionWarnings,
+        string NavigationGraphPath);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,

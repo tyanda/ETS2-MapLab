@@ -16,5 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\dotnet\ETS2.Navigator.Routing\ETS2.Navigator.Routing.csproj" />
+    <Compile Include="..\..\..\src\dotnet\ETS2.Navigator.TruckLibProbe\Diagnostics\ArchiveClusterRequestParser.cs" Link="Diagnostics\ArchiveClusterRequestParser.cs" />
+    <Compile Include="..\..\..\src\dotnet\ETS2.Navigator.TruckLibProbe\Diagnostics\RoadLookUnitName.cs" Link="Diagnostics\RoadLookUnitName.cs" />
   </ItemGroup>
 </Project>

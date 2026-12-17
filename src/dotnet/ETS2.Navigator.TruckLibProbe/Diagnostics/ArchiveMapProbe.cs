@@ -15,7 +15,10 @@ internal static class ArchiveMapProbe
     private static readonly string[] SectorExtensions =
         [".base", ".data", ".desc", ".aux", ".snd", ".layer"];
 
-    public static int Run(string gameDirectory, RouteRequest? routeRequest = null)
+    public static int Run(
+        string gameDirectory,
+        RouteRequest? routeRequest = null,
+        IReadOnlyCollection<(int X, int Z)>? requestedSectorCoordinates = null)
     {
         if (!Directory.Exists(gameDirectory))
         {
@@ -206,15 +209,54 @@ internal static class ArchiveMapProbe
                 }
             }
 
-            var validBaseFiles = parsedSectorFiles
-                .Select(file => file.Path)
-                .ToArray();
-
-            var sectors = parsedSectorFiles
+            var allSectors = parsedSectorFiles
                 .Select(file => file.Coordinate)
                 .Distinct()
                 .OrderBy(sector => sector.X)
                 .ThenBy(sector => sector.Z)
+                .ToArray();
+
+            var requestedCoordinateSet = requestedSectorCoordinates is null
+                ? null
+                : requestedSectorCoordinates.ToHashSet();
+
+            if (requestedCoordinateSet is not null)
+            {
+                var discoveredCoordinateSet = allSectors
+                    .Select(sector => (sector.X, sector.Z))
+                    .ToHashSet();
+                var missingRequested = requestedCoordinateSet
+                    .Where(coordinate => !discoveredCoordinateSet.Contains(coordinate))
+                    .OrderBy(coordinate => coordinate.X)
+                    .ThenBy(coordinate => coordinate.Z)
+                    .ToArray();
+
+                if (missingRequested.Length > 0)
+                {
+                    var missingText = string.Join(", ", missingRequested.Select(
+                        coordinate => $"({coordinate.X}, {coordinate.Z})"));
+                    var error = $"Запрошенные сектора отсутствуют в архивах ETS2: {missingText}.";
+                    Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                    WriteFailureReport(gameDirectory, archiveNames, errors, error, invalidSectorFiles: invalidSectorFiles);
+                    return 2;
+                }
+            }
+
+            var sectors = requestedCoordinateSet is null
+                ? allSectors
+                : allSectors
+                    .Where(sector => requestedCoordinateSet.Contains((sector.X, sector.Z)))
+                    .OrderBy(sector => sector.X)
+                    .ThenBy(sector => sector.Z)
+                    .ToArray();
+
+            var selectedCoordinateSet = sectors
+                .Select(sector => (sector.X, sector.Z))
+                .ToHashSet();
+
+            var validBaseFiles = parsedSectorFiles
+                .Where(file => selectedCoordinateSet.Contains((file.Coordinate.X, file.Coordinate.Z)))
+                .Select(file => file.Path)
                 .ToArray();
 
             Console.WriteLine(
@@ -225,7 +267,9 @@ internal static class ArchiveMapProbe
 
             if (sectors.Length == 0)
             {
-                const string error = "Не найдено ни одного корректно именованного .base сектора.";
+                const string error = requestedCoordinateSet is null
+                    ? "Не найдено ни одного корректно именованного .base сектора."
+                    : "Ни один из запрошенных секторов не найден.";
                 Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
                 WriteFailureReport(
                     gameDirectory,
@@ -261,7 +305,12 @@ internal static class ArchiveMapProbe
                 return 1;
             }
 
-            Console.WriteLine($"[ArchiveMapProbe] Корректно распознано секторов: {sectors.Length}");
+            Console.WriteLine($"[ArchiveMapProbe] Всего обнаружено секторов: {allSectors.Length}");
+            Console.WriteLine($"[ArchiveMapProbe] Выбрано для загрузки секторов: {sectors.Length}");
+            foreach (var sector in sectors)
+            {
+                Console.WriteLine($"[ArchiveMapProbe]   - ({sector.X}, {sector.Z})");
+            }
 
             uint mapFormatVersion;
             using (var stream = assetLoader.Open("/map/europe.mbd"))
@@ -976,7 +1025,7 @@ internal static class ArchiveMapProbe
     {
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.failure.json");
         File.WriteAllText(
             outputPath,
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

@@ -129,8 +129,10 @@ internal sealed class RoadDirectionCatalog
             return NavigationRoadDirection.Unknown;
         }
 
-        var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
-        var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
+        var leftLookName = RoadLookUnitName.ToUnitName(
+            ResolveLookName(road.Left?.Look, road.RoadType));
+        var rightLookName = RoadLookUnitName.ToUnitName(
+            ResolveLookName(road.Right?.Look, road.RoadType));
 
         if (!roadLooks.TryGetValue(leftLookName, out var leftRoadLook)
             || !roadLooks.TryGetValue(rightLookName, out var rightRoadLook))

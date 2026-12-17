@@ -31,6 +31,36 @@ public class Program
     public static int Main(string[] args)
     {
         if (args.Length > 0
+            && (string.Equals(args[0], "--help", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(args[0], "-h", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(args[0], "/?", StringComparison.OrdinalIgnoreCase)))
+        {
+            PrintUsage();
+            return 0;
+        }
+
+        if (args.Length > 0
+            && string.Equals(args[0], "--probe-archive-map-cluster", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!ArchiveClusterRequestParser.TryParse(
+                    args.Skip(1).ToArray(),
+                    out var gameDirectory,
+                    out var requestedCoordinates,
+                    out var parseError))
+            {
+                Console.Error.WriteLine($"[ArchiveMapProbe] {parseError}");
+                Console.Error.WriteLine(
+                    "[ArchiveMapProbe] Использование: --probe-archive-map-cluster <ETS2 game directory> <x1> <z1> [<x2> <z2> ...]");
+                return 2;
+            }
+
+            Console.WriteLine(
+                $"[ArchiveMapProbe] Запрошен точный набор секторов: {string.Join(", ", requestedCoordinates.Select(c => $"({c.X}, {c.Z})"))}");
+            return ArchiveMapProbe.Run(
+                gameDirectory,
+                requestedSectorCoordinates: requestedCoordinates);
+        }
+        if (args.Length > 0
             && string.Equals(args[0], "--audit-archives", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
@@ -345,6 +375,16 @@ public class Program
                 unresolved);
             return 1;
         }
+    }
+
+    private static void PrintUsage()
+    {
+        Console.WriteLine("ETS2.Navigator.TruckLibProbe");
+        Console.WriteLine("  --help");
+        Console.WriteLine("  --audit-archives <ETS2 game directory>");
+        Console.WriteLine("  --probe-archive-map <ETS2 game directory>");
+        Console.WriteLine("  --probe-archive-map-cluster <ETS2 game directory> <x1> <z1> [<x2> <z2> ...]");
+        Console.WriteLine("  --route-archive-map <ETS2 game directory> <startX> <startZ> <destinationX> <destinationZ> [maxSnapDistanceMeters]");
     }
 
     private static ReferenceStatus CheckNodeReference(

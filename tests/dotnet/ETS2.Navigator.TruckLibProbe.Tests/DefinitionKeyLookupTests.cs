@@ -24,7 +24,7 @@ public sealed class DefinitionKeyLookupTests
     }
 
     [Fact]
-    public void ResolvesAnExistingNamespaceQualifiedKey()
+    public void ResolvesAnExistingRoadNamespaceQualifiedKey()
     {
         var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -68,6 +68,7 @@ public sealed class DefinitionKeyLookupTests
         Assert.False(found);
         Assert.Equal(string.Empty, matchedKey);
     }
+
     [Fact]
     public void ResolvesPrefabUnitNameUsingPrefabNamespace()
     {
@@ -81,7 +82,9 @@ public sealed class DefinitionKeyLookupTests
 
         Assert.True(found);
         Assert.Equal("descriptor-path", value);
-        Assert.Equal("prefab.d_port_sf", mat
+        Assert.Equal("prefab.d_port_sf", matchedKey);
+    }
+
     [Theory]
     [InlineData("ger1", 0x0000000000024CEBul)]
     [InlineData("euro2", 0x0000000000750461ul)]
@@ -90,7 +93,4 @@ public sealed class DefinitionKeyLookupTests
         Assert.Equal(expectedValue, Token.StringToToken(tokenText));
         Assert.Equal(tokenText, Token.TokenToString(expectedValue));
     }
-chedKey);
-    }
-
 }

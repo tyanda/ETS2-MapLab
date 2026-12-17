@@ -51,10 +51,16 @@ internal static class PrefabNavigationProbe
         foreach (var prefab in prefabs)
         {
             var modelName = Normalize(prefab.Model);
-            if (modelName.Length == 0 || !definitions.TryGetValue(modelName, out var descriptorPath))
+            if (modelName.Length == 0
+                || !DefinitionKeyLookup.TryGet(
+                    definitions,
+                    modelName,
+                    "prefab_model.",
+                    out var descriptorPath,
+                    out var resolvedDefinitionKey))
             {
                 missingDefinitions++;
-                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: no prefab_model definition for '{modelName}'.");
+                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: no exact or namespace-qualified prefab_model definition for '{modelName}'.");
                 continue;
             }
 
@@ -178,6 +184,7 @@ internal static class PrefabNavigationProbe
                         {
                             PrefabUid = prefab.Uid,
                             PrefabModel = modelName,
+                            PrefabModelDefinition = resolvedDefinitionKey,
                             PrefabDescriptor = descriptorPath,
                             CurveIndex = index,
                             Start = Point(start),

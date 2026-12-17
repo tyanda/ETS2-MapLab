@@ -44,6 +44,7 @@ internal static class PrefabNavigationProbe
         int invalidNavNodeReferences = 0;
         int disconnectedTransitions = 0;
         int nonReciprocalTransitions = 0;
+        int navNodeConnectionCount = 0;
 
         foreach (var prefab in prefabs)
         {
@@ -260,6 +261,7 @@ internal static class PrefabNavigationProbe
                             CurveIndices = connection.CurveIndices.Select(value => (int)value).ToArray()
                         }).ToArray();
 
+                        navNodeConnectionCount += connections.Length;
                         foreach (var connection in connections)
                         {
                             if (!descriptorNavNodes.Any(node => node.Index == connection.TargetNodeIndex))
@@ -309,7 +311,8 @@ internal static class PrefabNavigationProbe
             MissingDescriptorCount = missingDescriptors,
             CurveCount = curves.Count,
             DirectedTransitionCount = transitions.Count,
-            NavNodeConnectionCount = navNodes.Count,
+            NavNodeCount = navNodes.Count,
+            NavNodeConnectionCount = navNodeConnectionCount,
             PrefabConnectorCount = prefabConnectors.Count,
             InvalidCurveReferenceCount = invalidCurveReferences,
             InvalidNavNodeReferenceCount = invalidNavNodeReferences,
@@ -332,6 +335,8 @@ internal static class PrefabNavigationProbe
             loadedPrefabs,
             curves.Count,
             transitions.Count,
+            navNodeConnectionCount,
+            prefabConnectors.Count,
             diagnostics.Count,
             invalidCurveReferences,
             invalidNavNodeReferences,
@@ -417,6 +422,8 @@ internal sealed record PrefabNavigationProbeResult(
     int LoadedPrefabCount,
     int CurveCount,
     int TransitionCount,
+    int NavNodeConnectionCount,
+    int PrefabConnectorCount,
     int DiagnosticCount,
     int InvalidCurveReferenceCount,
     int InvalidNavNodeReferenceCount,

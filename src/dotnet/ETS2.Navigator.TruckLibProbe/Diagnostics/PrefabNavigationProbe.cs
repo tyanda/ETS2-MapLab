@@ -35,6 +35,7 @@ internal static class PrefabNavigationProbe
         var curves = new List<object>();
         var transitions = new List<object>();
         var navNodes = new List<object>();
+        var prefabConnectors = new List<object>();
         var diagnostics = new List<string>();
         int loadedPrefabs = 0;
         int missingDefinitions = 0;
@@ -70,37 +71,57 @@ internal static class PrefabNavigationProbe
                 var descriptorCurves = descriptor.NavCurves;
                 var descriptorNavNodes = descriptor.NavNodes;
 
-                    if (descriptorNodes.Count == 0)
-                    {
-                        diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD contains no control nodes ({descriptorPath}).");
-                        continue;
-                    }
+                if (descriptorNodes.Count == 0)
+                {
+                    diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD contains no control nodes ({descriptorPath}).");
+                    continue;
+                }
 
-                    if (descriptorCurves.Count == 0)
-                    {
-                        diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD contains no AI navigation curves ({descriptorPath}).");
-                        loadedPrefabs++;
-                        continue;
-                    }
+                if (descriptorCurves.Count == 0)
+                {
+                    diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD contains no AI navigation curves ({descriptorPath}).");
+                    loadedPrefabs++;
+                    continue;
+                }
 
-                    if (prefab.Nodes is null || prefab.Nodes.Count == 0)
-                    {
-                        diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: map prefab has no resolved physical nodes.");
-                        continue;
-                    }
+                if (prefab.Nodes is null || prefab.Nodes.Count == 0)
+                {
+                    diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: map prefab has no resolved physical nodes.");
+                    continue;
+                }
 
-                    var originIndex = (int)prefab.Origin;
-                    if (originIndex < 0 || originIndex >= descriptorNodes.Count)
-                    {
-                        diagnostics.Add(
-                            $"Prefab 0x{prefab.Uid:X16}: origin index {originIndex} is outside PPD node range 0..{descriptorNodes.Count - 1}; using descriptor node 0.");
-                        originIndex = 0;
-                    }
+                var originIndex = (int)prefab.Origin;
+                if (originIndex >= descriptorNodes.Count)
+                {
+                    diagnostics.Add(
+                        $"Prefab 0x{prefab.Uid:X16}: origin index {originIndex} is outside PPD node range 0..{descriptorNodes.Count - 1}.");
+                    continue;
+                }
 
-                    var localOrigin = descriptorNodes[originIndex].Position;
-                    var worldOriginNode = prefab.Nodes[0];
-                    var worldOrigin = worldOriginNode.Position;
-                    var rotation = worldOriginNode.Rotation;
+                if (prefab.Nodes.Count != descriptorNodes.Count)
+                {
+                    diagnostics.Add(
+                        $"Prefab 0x{prefab.Uid:X16}: physical node count {prefab.Nodes.Count} differs from PPD control node count {descriptorNodes.Count}; connector mapping is withheld.");
+                }
+
+                // TruckLib rotates Prefab.Nodes when the PPD origin changes.
+                // Convert a PPD node index to the current map-node list index.
+                int ToMapNodeIndex(int ppdNodeIndex) =>
+                    ((ppdNodeIndex - originIndex) % prefab.Nodes.Count + prefab.Nodes.Count) % prefab.Nodes.Count;
+
+                ulong? PhysicalNodeUid(int ppdNodeIndex)
+                {
+                    if (ppdNodeIndex < 0 || ppdNodeIndex >= descriptorNodes.Count
+                        || prefab.Nodes.Count != descriptorNodes.Count)
+                        return null;
+
+                    return prefab.Nodes[ToMapNodeIndex(ppdNodeIndex)].Uid;
+                }
+
+                var localOrigin = descriptorNodes[originIndex].Position;
+                var worldOriginNode = prefab.Nodes[0];
+                var worldOrigin = worldOriginNode.Position;
+                var rotation = worldOriginNode.Rotation;
 
                     Vector3 ToWorld(Vector3 localPosition)
                     {
@@ -115,9 +136,39 @@ internal static class PrefabNavigationProbe
                         var end = ToWorld(curve.EndPosition);
                         var next = curve.NextLines.Select(value => (int)value).ToList();
                         var previous = curve.PreviousLines.Select(value => (int)value).ToList();
-                        var navNodeIndex = checked((int)curve.NavNodeIndex);
+                        var navNodeIndex = curve.NavNodeIndex <= int.MaxValue
+                            ? (int)curve.NavNodeIndex
+                            : -1;
 
                         localCurves.Add((start, end, next, previous, navNodeIndex));
+                        var startPpdNode = (int)curve.LeadsToNodes.StartNode;
+                        var endPpdNode = (int)curve.LeadsToNodes.EndNode;
+                        var startPhysicalNodeUid = PhysicalNodeUid(startPpdNode);
+                        var endPhysicalNodeUid = PhysicalNodeUid(endPpdNode);
+
+                        if (startPhysicalNodeUid is null || endPhysicalNodeUid is null)
+                        {
+                            diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} control-node mapping is unavailable (start={startPpdNode}, end={endPpdNode}).");
+                        }
+                        else
+                        {
+                            prefabConnectors.Add(new
+                            {
+                                PrefabUid = prefab.Uid,
+                                PrefabModel = modelName,
+                                CurveIndex = index,
+                                FromPhysicalNodeUid = startPhysicalNodeUid,
+                                ToPhysicalNodeUid = endPhysicalNodeUid,
+                                FromPpdNodeIndex = startPpdNode,
+                                ToPpdNodeIndex = endPpdNode,
+                                FromLane = curve.LeadsToNodes.StartLane,
+                                ToLane = curve.LeadsToNodes.EndLane,
+                                Start = Point(start),
+                                End = Point(end),
+                                NavNodeIndex = navNodeIndex
+                            });
+                        }
+
                         curves.Add(new
                         {
                             PrefabUid = prefab.Uid,
@@ -135,7 +186,9 @@ internal static class PrefabNavigationProbe
                                 EndLane = curve.LeadsToNodes.EndLane,
                                 StartNode = curve.LeadsToNodes.StartNode,
                                 StartLane = curve.LeadsToNodes.StartLane
-                            }
+                            },
+                            StartPhysicalNodeUid = startPhysicalNodeUid,
+                            EndPhysicalNodeUid = endPhysicalNodeUid
                         });
 
                         if (navNodeIndex < 0 || navNodeIndex >= descriptorNavNodes.Count)
@@ -209,7 +262,7 @@ internal static class PrefabNavigationProbe
 
                         foreach (var connection in connections)
                         {
-                            if (connection.TargetNodeIndex < 0 || connection.TargetNodeIndex >= descriptorNavNodes.Count)
+                            if (!descriptorNavNodes.Any(node => node.Index == connection.TargetNodeIndex))
                             {
                                 invalidNavNodeReferences++;
                                 diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing target nav node {connection.TargetNodeIndex}.");
@@ -257,6 +310,7 @@ internal static class PrefabNavigationProbe
             CurveCount = curves.Count,
             DirectedTransitionCount = transitions.Count,
             NavNodeConnectionCount = navNodes.Count,
+            PrefabConnectorCount = prefabConnectors.Count,
             InvalidCurveReferenceCount = invalidCurveReferences,
             InvalidNavNodeReferenceCount = invalidNavNodeReferences,
             TransitionEndpointGapCount = disconnectedTransitions,
@@ -264,7 +318,8 @@ internal static class PrefabNavigationProbe
             Diagnostics = diagnostics,
             Curves = curves,
             Transitions = transitions,
-            NavNodeConnections = navNodes
+            NavNodeConnections = navNodes,
+            PrefabConnectors = prefabConnectors
         };
 
         File.WriteAllText(

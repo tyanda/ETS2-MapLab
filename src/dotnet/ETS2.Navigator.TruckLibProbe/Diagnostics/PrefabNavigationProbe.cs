@@ -55,7 +55,7 @@ internal static class PrefabNavigationProbe
                 || !DefinitionKeyLookup.TryGet(
                     definitions,
                     modelName,
-                    "prefab_model.",
+                    "prefab.",
                     out var descriptorPath,
                     out var resolvedDefinitionKey))
             {

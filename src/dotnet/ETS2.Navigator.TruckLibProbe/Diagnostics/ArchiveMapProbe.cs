@@ -567,7 +567,7 @@ internal static class ArchiveMapProbe
                 RoadDirectionUnknownReasonCounts: roadDirectionUnknownReasonCounts,
                 RoadDirectionUnknownReasonExamples: roadDirectionUnknownReasonExamples,
                 RoadDispositionCounts: graphBuild.RoadDispositionCounts.ToDictionary(
-                    pair => pair.Key, pair => pair.Value),
+                    pair => pair.Key.ToString(), pair => pair.Value, StringComparer.Ordinal),
                 GraphDiagnosticCount: graphBuild.DiagnosticCount,
                 Connectivity: connectivity,
                 GraphDiagnostics: graphBuild.DiagnosticSamples.ToList(),
@@ -747,7 +747,8 @@ internal static class ArchiveMapProbe
             ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
             ExcludedUnknownDirectionRoadCount = graphBuild.ExcludedUnknownDirectionRoadCount,
             ClosedRoadCount = graphBuild.ClosedRoadCount,
-            RoadDispositionCounts = graphBuild.RoadDispositionCounts,
+            RoadDispositionCounts = graphBuild.RoadDispositionCounts.ToDictionary(
+                pair => pair.Key.ToString(), pair => pair.Value, StringComparer.Ordinal),
             GraphDiagnosticCount = graphBuild.DiagnosticCount,
             GraphDiagnostics = graphBuild.DiagnosticSamples,
             DirectionWarnings = directionWarnings,
@@ -1159,7 +1160,7 @@ internal static class ArchiveMapProbe
         Dictionary<string, int> RoadDirectionCounts,
         Dictionary<string, int> RoadDirectionUnknownReasonCounts,
         Dictionary<string, List<object>> RoadDirectionUnknownReasonExamples,
-        Dictionary<RoadDispositionReason, int> RoadDispositionCounts,
+        Dictionary<string, int> RoadDispositionCounts,
         int GraphDiagnosticCount,
         GraphConnectivityReport Connectivity,
         List<GraphBuildDiagnostic> GraphDiagnostics,

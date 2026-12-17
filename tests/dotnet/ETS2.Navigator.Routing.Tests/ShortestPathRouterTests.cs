@@ -293,4 +293,40 @@ public sealed class ShortestPathRouterTests
         Assert.Equal(1, result.DiagnosticCount);
         Assert.Equal("invalid_road_length", result.DiagnosticSamples[0].Code);
     }
+    [Fact]
+    public void EveryInputRoadReceivesExactlyOneTerminalDisposition()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 10, 0)
+        };
+        var roads = new[]
+        {
+            new NavigationRoad(1, 1, 2, 10, "included", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(2, 1, 2, 10, "gps_avoid", true, NavigationRoadDirection.Bidirectional),
+            new NavigationRoad(3, 1, 2, 10, "unknown", false, NavigationRoadDirection.Unknown),
+            new NavigationRoad(4, 1, 2, 10, "closed", false, NavigationRoadDirection.Closed),
+            new NavigationRoad(5, null, 2, 10, "missing_endpoint", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(6, 1, 2, double.NaN, "invalid_length", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(7, 1, 1, 10, "self_loop", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(8, 1, 99, 10, "unresolved_endpoint", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(1, 1, 2, 10, "duplicate", false, NavigationRoadDirection.ForwardOnly)
+        };
+
+        var result = NavigationGraphCompiler.Build(nodes, roads);
+
+        Assert.Equal(roads.Length, result.RoadDispositions.Count);
+        Assert.Equal(roads.Length, result.RoadDispositionCounts.Values.Sum());
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.Included]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.ExcludedGpsAvoid]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.ExcludedUnknownDirection]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.Closed]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.MissingEndpoint]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.InvalidLength]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.SelfLoop]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.UnresolvedEndpoint]);
+        Assert.Equal(1, result.RoadDispositionCounts[RoadDispositionReason.DuplicateRoadUid]);
+    }
+
 }

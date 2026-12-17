@@ -290,7 +290,7 @@ internal static class PrefabNavigationProbe
         var definitionFiles = fileSystem.GetFiles("/def/world")
             .Select(NormalizeDefinitionPath)
             .Where(path => path.EndsWith(".sii", StringComparison.OrdinalIgnoreCase)
-                && Path.GetFileName(path).Contains("prefab", StringComparison.OrdinalIgnoreCase))
+                && (Path.GetFileName(path) ?? path).Contains("prefab", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
         foreach (var path in definitionFiles)
@@ -313,7 +313,8 @@ internal static class PrefabNavigationProbe
                         continue;
                     }
 
-                    var ppdPath = Path.ChangeExtension(modelPath, ".ppd").Replace('\\', '/');
+                    var changedModelPath = Path.ChangeExtension(modelPath, ".ppd") ?? modelPath;
+                    var ppdPath = changedModelPath.Replace('\\', '/');
                     if (!ppdPath.StartsWith('/'))
                     {
                         ppdPath = "/" + ppdPath;

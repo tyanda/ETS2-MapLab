@@ -44,6 +44,7 @@ internal static class PrefabNavigationProbe
         int invalidCurveReferences = 0;
         int invalidNavNodeReferences = 0;
         int disconnectedTransitions = 0;
+        int nonReciprocalTransitions = 0;
 
         foreach (var prefab in prefabs)
         {
@@ -157,14 +158,38 @@ internal static class PrefabNavigationProbe
                                 disconnectedTransitions++;
                             }
 
+                            bool reciprocal = localCurves[nextIndex].Previous.Contains(index);
+                            if (!reciprocal)
+                            {
+                                nonReciprocalTransitions++;
+                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} lists next curve {nextIndex}, but the target does not list it as previous.");
+                            }
+
                             transitions.Add(new
                             {
                                 PrefabUid = prefab.Uid,
                                 FromCurve = index,
                                 ToCurve = nextIndex,
                                 EndpointGapMeters = gap,
-                                WithinTolerance = gap <= ConnectionToleranceMeters
+                                WithinTolerance = gap <= ConnectionToleranceMeters,
+                                ReciprocalPreviousReference = reciprocal
                             });
+                        }
+
+                        foreach (var previousIndex in localCurves[index].Previous)
+                        {
+                            if (previousIndex < 0 || previousIndex >= localCurves.Count)
+                            {
+                                invalidCurveReferences++;
+                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} references missing previous curve {previousIndex}.");
+                                continue;
+                            }
+
+                            if (!localCurves[previousIndex].Next.Contains(index))
+                            {
+                                nonReciprocalTransitions++;
+                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} lists previous curve {previousIndex}, but the source does not list it as next.");
+                            }
                         }
                     }
 
@@ -174,13 +199,31 @@ internal static class PrefabNavigationProbe
                         var connections = ReadSequence(GetProperty(navNode, "Connections"));
                         foreach (var connection in connections)
                         {
+                            var targetNavNode = ReadNullableInt(GetProperty(connection, "TargetNavNodeIndex"));
+                            var connectionCurves = ReadIntSequence(GetProperty(connection, "CurveIndices"));
+                            if (targetNavNode is int targetIndex
+                                && (targetIndex < 0 || targetIndex >= descriptorNavNodes.Count))
+                            {
+                                invalidNavNodeReferences++;
+                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing target nav node {targetIndex}.");
+                            }
+
+                            foreach (var curveIndex in connectionCurves)
+                            {
+                                if (curveIndex < 0 || curveIndex >= descriptorCurves.Count)
+                                {
+                                    invalidCurveReferences++;
+                                    diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing curve {curveIndex}.");
+                                }
+                            }
+
                             navNodes.Add(new
                             {
                                 PrefabUid = prefab.Uid,
                                 NavNodeIndex = navIndex,
                                 Type = GetProperty(navNode, "Type")?.ToString(),
-                                TargetNavNodeIndex = ReadNullableInt(GetProperty(connection, "TargetNavNodeIndex")),
-                                CurveIndices = ReadIntSequence(GetProperty(connection, "CurveIndices"))
+                                TargetNavNodeIndex = targetNavNode,
+                                CurveIndices = connectionCurves
                             });
                         }
                     }
@@ -217,6 +260,7 @@ internal static class PrefabNavigationProbe
             InvalidCurveReferenceCount = invalidCurveReferences,
             InvalidNavNodeReferenceCount = invalidNavNodeReferences,
             TransitionEndpointGapCount = disconnectedTransitions,
+            NonReciprocalTransitionCount = nonReciprocalTransitions,
             Diagnostics = diagnostics,
             Curves = curves,
             Transitions = transitions,
@@ -236,13 +280,15 @@ internal static class PrefabNavigationProbe
             diagnostics.Count,
             invalidCurveReferences,
             invalidNavNodeReferences,
-            disconnectedTransitions);
+            disconnectedTransitions,
+            nonReciprocalTransitions);
     }
 
     private static Dictionary<string, string> LoadPrefabDefinitions(IFileSystem fileSystem)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var definitionFiles = fileSystem.GetFiles("/def/world")
+            .Select(NormalizeDefinitionPath)
             .Where(path => path.EndsWith(".sii", StringComparison.OrdinalIgnoreCase)
                 && Path.GetFileName(path).Contains("prefab", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase);
@@ -283,6 +329,14 @@ internal static class PrefabNavigationProbe
         }
 
         return result;
+    }
+
+    private static string NormalizeDefinitionPath(string path)
+    {
+        var normalized = path.Replace('\\', '/').TrimStart('/');
+        return normalized.StartsWith("def/world/", StringComparison.OrdinalIgnoreCase)
+            ? "/" + normalized
+            : "/def/world/" + normalized;
     }
 
     private static object Point(Vector3 point) => new { X = point.X, Y = point.Y, Z = point.Z };
@@ -346,4 +400,5 @@ internal sealed record PrefabNavigationProbeResult(
     int DiagnosticCount,
     int InvalidCurveReferenceCount,
     int InvalidNavNodeReferenceCount,
-    int TransitionEndpointGapCount);
+    int TransitionEndpointGapCount,
+    int NonReciprocalTransitionCount);

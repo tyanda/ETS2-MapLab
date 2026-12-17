@@ -1,6 +1,6 @@
 # Road Graph Recovery Plan — Zero Edges
 
-**Status:** Diagnostic plan; no implementation changes authorized by this document  
+**Status:** In progress; forensic audit and initial resolver/diagnostic implementation are in PR #5; local sector-cluster validation is pending  
 **Date:** 2026-12-17  
 **Repository:** [tyanda/ETS2-MapLab](https://github.com/tyanda/ETS2-MapLab)  
 **Related architecture:** [ETS2 Navigator — Architecture & Delivery Plan](NAVIGATOR_ARCHITECTURE_PLAN.md)
@@ -346,22 +346,19 @@ Do not copy GPL-licensed source into this repository without a deliberate licens
 
 ## 8. Immediate next task
 
-Run the **focused 2×2 sector-cluster acceptance check** on the maintainer's Windows machine using the exact command in [ROAD_GRAPH_FORENSIC_FINDINGS.md](ROAD_GRAPH_FORENSIC_FINDINGS.md).
+Run the focused 2×2 adjacent-sector probe against the maintainer's installed ETS2 data using the command in [ROAD_GRAPH_FORENSIC_FINDINGS.md](ROAD_GRAPH_FORENSIC_FINDINGS.md).
 
-Record before/after:
+Review these fields before expanding the test area:
 
-1. RoadLook exact-key and qualified-key match counts.
-2. Left/right resolved definition keys for the sample Roads.
-3. Road direction counts and unknown reasons.
-4. Terminal Road disposition counts, which must sum to the Road input count.
-5. Directed edge count and weak-component distribution.
-6. Prefab model exact/qualified matches, PPD opens, curves, transitions and physical connectors.
+1. `RoadDirectionCounts` and `RoadDirectionUnknownReasonCounts`.
+2. Direction-resolution examples, including raw RoadLook values and resolved definition keys.
+3. `RoadDispositionCounts`, which must sum exactly to the number of Road items in the selected cluster.
+4. Directed edge count and connected-component distribution.
+5. Prefab definition-key matches, missing definitions, missing PPD descriptors, curves and physical connectors.
 
-Do not run the full 603-sector acceptance scan until the cluster report demonstrates that the new lookup paths resolve real data correctly and that no false-positive definition matches were introduced.
+If the cluster still produces no valid edges, use the emitted examples to isolate the remaining lookup or lane-resolution stage. Do not run the full 603-sector acceptance scan until the cluster result is understood.
 
-If the cluster is still all Unknown, add a bounded per-Road trace for a small representative sample and inspect the exact missing side-look names and lane references before changing any more semantics.
-
----
+The GitHub-hosted CI cannot access the installed game archives. The local probe output is therefore the required next evidence gate, not an optional performance check.
 
 ## 9. Completion definition
 

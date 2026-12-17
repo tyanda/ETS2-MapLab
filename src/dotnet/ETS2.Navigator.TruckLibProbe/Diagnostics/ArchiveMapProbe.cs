@@ -53,14 +53,10 @@ internal static class ArchiveMapProbe
                 {
                     reader = HashFsReader.Open(archivePath);
 
-                    // Keep every readable game archive in the shared AssetLoader.
-                    // Map sectors and their .scs sources are tracked separately below;
-                    // definitions and .ppd descriptors often live in def.scs/base.scs
-                    // archives which do not contain /map/europe themselves.
-                    allReaders.Add(reader);
-                    retained = true;
+                    bool containsMapDirectory =
+                        reader.EntryExists("/map/europe") == EntryType.Directory;
 
-                    if (reader.EntryExists("/map/europe") == EntryType.Directory)
+                    if (containsMapDirectory)
                     {
                         // A directory entry alone is not enough: AssetLoader.GetFiles
                         // needs a usable directory listing from each participating archive.
@@ -68,7 +64,15 @@ internal static class ArchiveMapProbe
                             "/map/europe",
                             filesOnly: true,
                             returnAbsolute: true);
+                    }
 
+                    // Retain the archive only after all checks that can fail have passed.
+                    // Definition and .ppd archives are included even without /map/europe.
+                    allReaders.Add(reader);
+                    retained = true;
+
+                    if (containsMapDirectory)
+                    {
                         mapReaders.Add(reader);
                         archiveNames.Add(archiveName);
                     }

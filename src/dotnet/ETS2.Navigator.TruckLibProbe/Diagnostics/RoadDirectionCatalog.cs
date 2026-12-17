@@ -215,7 +215,7 @@ internal sealed class RoadDirectionCatalog
 
             // Never silently fall back to the base lane layout when a selected
             // variant cannot be resolved or more than one definition matches it.
-            if (matchingVariants.Length != 1)
+            if (matchingVariants.Count != 1)
             {
                 return null;
             }

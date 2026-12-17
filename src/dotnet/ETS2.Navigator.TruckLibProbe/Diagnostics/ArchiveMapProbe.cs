@@ -267,7 +267,7 @@ internal static class ArchiveMapProbe
 
             if (sectors.Length == 0)
             {
-                const string error = requestedCoordinateSet is null
+                string error = requestedCoordinateSet is null
                     ? "Не найдено ни одного корректно именованного .base сектора."
                     : "Ни один из запрошенных секторов не найден.";
                 Console.Error.WriteLine($"[ArchiveMapProbe] {error}");

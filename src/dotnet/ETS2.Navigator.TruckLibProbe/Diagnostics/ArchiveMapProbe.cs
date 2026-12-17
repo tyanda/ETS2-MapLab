@@ -209,11 +209,6 @@ internal static class ArchiveMapProbe
                 }
             }
 
-            var selectedBaseFiles = parsedSectorFiles
-                .Where(file => sectors.Contains(file.Coordinate))
-                .Select(file => file.Path)
-                .ToArray();
-
             var discoveredSectors = parsedSectorFiles
                 .Select(file => file.Coordinate)
                 .Distinct()
@@ -251,6 +246,11 @@ internal static class ArchiveMapProbe
             var sectors = requestedSectorSet is null
                 ? discoveredSectors
                 : discoveredSectors.Where(requestedSectorSet.Contains).ToArray();
+
+            var selectedBaseFiles = parsedSectorFiles
+                .Where(file => sectors.Contains(file.Coordinate))
+                .Select(file => file.Path)
+                .ToArray();
 
             Console.WriteLine(
                 $"[ArchiveMapProbe] Объединённые файлы: base={sectorFileCounts[".base"]}, " +

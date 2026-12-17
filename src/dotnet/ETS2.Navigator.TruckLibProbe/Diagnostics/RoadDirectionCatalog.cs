@@ -15,7 +15,9 @@ internal sealed record RoadDirectionResolution(
     string LeftLookName,
     string RightLookName,
     string? LeftResolvedDefinitionKey,
-    string? RightResolvedDefinitionKey);
+    string? RightResolvedDefinitionKey,
+    string LeftTrafficRuleName,
+    string RightTrafficRuleName);
 
 /// <summary>
 /// Resolves travel direction from the road-look lane configuration.
@@ -134,18 +136,12 @@ internal sealed class RoadDirectionCatalog
 
         // ShowInUiMap is a rendering flag, not a traffic-access restriction.
         // Hidden road geometry can still be part of a valid driving route.
-        // TrafficRule is a separate rule-variant reference and is intentionally
-        // unresolved until its semantics are parsed rather than guessed.
-        if (HasConfiguredOverride(road.Left?.TrafficRule))
-        {
-            reasons.Add("traffic_rule_left");
-        }
-
-        if (HasConfiguredOverride(road.Right?.TrafficRule))
-        {
-            reasons.Add("traffic_rule_right");
-        }
-
+        // RoadSide.TrafficRule is a separate priority/rule-variant reference;
+        // it is preserved in diagnostics but does not by itself prove a
+        // direction or vehicle-access restriction. Lane access is resolved
+        // from the traffic_lane_data referenced by the road look.
+        var leftTrafficRuleName = Normalize(road.Left?.TrafficRule);
+        var rightTrafficRuleName = Normalize(road.Right?.TrafficRule);
         var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
         var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
 
@@ -157,7 +153,9 @@ internal sealed class RoadDirectionCatalog
                 leftLookName,
                 rightLookName,
                 null,
-                null);
+                null,
+                leftTrafficRuleName,
+                rightTrafficRuleName);
         }
 
         bool leftLookResolved = DefinitionKeyLookup.TryGet(
@@ -183,7 +181,9 @@ internal sealed class RoadDirectionCatalog
                 leftLookName,
                 rightLookName,
                 leftLookResolved ? leftResolvedKey : null,
-                rightLookResolved ? rightResolvedKey : null);
+                rightLookResolved ? rightResolvedKey : null,
+                leftTrafficRuleName,
+                rightTrafficRuleName);
         }
 
         var left = ResolveSide(
@@ -273,12 +273,7 @@ internal sealed class RoadDirectionCatalog
             var matchingVariants = new List<Unit>();
             foreach (var variantReference in ReadArray(roadLook, variantsAttribute))
             {
-                if (DefinitionKeyLookup.TryGet(
-                        roadTemplateVariants,
-                        variantReference,
-                        "road_template_variant.",
-                        out var variant,
-                        out _)
+                if (roadTemplateVariants.TryGetValue(variantReference, out var variant)
                     && ReadArray(variant, "variant_names[]")
                         .Contains(variantName, StringComparer.OrdinalIgnoreCase))
                 {
@@ -312,12 +307,7 @@ internal sealed class RoadDirectionCatalog
 
         foreach (var laneName in laneNames)
         {
-            if (!DefinitionKeyLookup.TryGet(
-                    truckLaneAccess,
-                    laneName,
-                    "traffic_lane_data.",
-                    out var allowsTruck,
-                    out _))
+            if (!truckLaneAccess.TryGetValue(laneName, out var allowsTruck))
             {
                 hasUnknownLane = true;
                 unknownReason ??= $"traffic_lane_data_{sideName}_missing";
@@ -405,14 +395,6 @@ internal sealed class RoadDirectionCatalog
         // Overtaking, speed, and other lane behavior rules do not establish
         // vehicle access by themselves.
         return null;
-    }
-
-    private static bool HasConfiguredOverride(object? value)
-    {
-        var text = Normalize(value);
-        return text.Length > 0
-            && !string.Equals(text, "null", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(text, "0", StringComparison.Ordinal);
     }
 
     private static List<string> ReadArray(Unit unit, string attributeName)

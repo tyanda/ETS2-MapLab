@@ -306,14 +306,59 @@ internal static class ArchiveMapProbe
                 .Select(group => group.First())
                 .ToArray();
 
-            var routeRoads = roadItems.Select(road => new NavigationRoad(
-                road.Uid,
-                road.Node?.Uid,
-                road.ForwardNode?.Uid,
-                road.Length,
-                road.RoadType.ToString(),
-                road.GpsAvoid,
-                roadDirectionCatalog.Resolve(road)));
+            var roadDirectionResolutions = roadItems
+                .Select(road => (Road: road, Resolution: roadDirectionCatalog.ResolveDetailed(road)))
+                .ToArray();
+
+            var routeRoads = roadDirectionResolutions
+                .Select(item => new NavigationRoad(
+                    item.Road.Uid,
+                    item.Road.Node?.Uid,
+                    item.Road.ForwardNode?.Uid,
+                    item.Road.Length,
+                    item.Road.RoadType.ToString(),
+                    item.Road.GpsAvoid,
+                    item.Resolution.Direction))
+                .ToArray();
+
+            var roadDirectionCounts = roadDirectionResolutions
+                .GroupBy(item => item.Resolution.Direction.ToString())
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+            var unknownDirectionReasonEntries = roadDirectionResolutions
+                .Where(item => item.Resolution.Direction == NavigationRoadDirection.Unknown)
+                .SelectMany(item => item.Resolution.Reasons.Select(reason => new
+                {
+                    Reason = reason,
+                    item.Road,
+                    item.Resolution
+                }))
+                .ToArray();
+
+            var roadDirectionUnknownReasonCounts = unknownDirectionReasonEntries
+                .GroupBy(item => item.Reason)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+            var roadDirectionUnknownReasonExamples = unknownDirectionReasonEntries
+                .GroupBy(item => item.Reason)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Take(10).Select(item => (object)new
+                    {
+                        RoadUid = item.Road.Uid,
+                        LeftLook = item.Resolution.LeftLookName,
+                        RightLook = item.Resolution.RightLookName,
+                        RoadType = item.Road.RoadType.ToString(),
+                        LeftResolvedDefinitionKey = item.Resolution.LeftResolvedDefinitionKey,
+                        RightResolvedDefinitionKey = item.Resolution.RightResolvedDefinitionKey,
+                        LeftVariant = item.Road.Left?.Variant.ToString() ?? string.Empty,
+                        RightVariant = item.Road.Right?.Variant.ToString() ?? string.Empty,
+                        LeftTrafficRule = item.Road.Left?.TrafficRule.ToString() ?? string.Empty,
+                        RightTrafficRule = item.Road.Right?.TrafficRule.ToString() ?? string.Empty,
+                        LeftHandTraffic = item.Road.LeftHandTraffic,
+                        Reasons = item.Resolution.Reasons
+                    }).ToList(),
+                    StringComparer.Ordinal);
 
             var graphBuild = NavigationGraphCompiler.Build(
                 routeNodes,
@@ -483,6 +528,9 @@ internal static class ArchiveMapProbe
                 ExcludedGpsAvoidRoadCount: graphBuild.ExcludedGpsAvoidRoadCount,
                 ExcludedUnknownDirectionRoadCount: graphBuild.ExcludedUnknownDirectionRoadCount,
                 ClosedRoadCount: graphBuild.ClosedRoadCount,
+                RoadDirectionCounts: roadDirectionCounts,
+                RoadDirectionUnknownReasonCounts: roadDirectionUnknownReasonCounts,
+                RoadDirectionUnknownReasonExamples: roadDirectionUnknownReasonExamples,
                 RoadDispositionCounts: graphBuild.RoadDispositionCounts.ToDictionary(
                     pair => pair.Key, pair => pair.Value),
                 GraphDiagnosticCount: graphBuild.DiagnosticCount,
@@ -526,6 +574,13 @@ internal static class ArchiveMapProbe
                 $"gpsAvoid={graphBuild.ExcludedGpsAvoidRoadCount}, " +
                 $"unknownDirection={graphBuild.ExcludedUnknownDirectionRoadCount}, " +
                 $"closed={graphBuild.ClosedRoadCount}");
+            Console.WriteLine(
+                $"[RoadDirection] {string.Join(", ", roadDirectionCounts.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"))}");
+            if (roadDirectionUnknownReasonCounts.Count > 0)
+            {
+                Console.WriteLine(
+                    $"[RoadDirection] Unknown reasons: {string.Join(", ", roadDirectionUnknownReasonCounts.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"))}");
+            }
             Console.WriteLine(
                 $"[Graph] weakComponents={connectivity.WeakComponentCount}, " +
                 $"isolatedNodes={connectivity.IsolatedNodeCount}, " +
@@ -1058,6 +1113,9 @@ internal static class ArchiveMapProbe
         int ExcludedGpsAvoidRoadCount,
         int ExcludedUnknownDirectionRoadCount,
         int ClosedRoadCount,
+        Dictionary<string, int> RoadDirectionCounts,
+        Dictionary<string, int> RoadDirectionUnknownReasonCounts,
+        Dictionary<string, List<object>> RoadDirectionUnknownReasonExamples,
         Dictionary<RoadDispositionReason, int> RoadDispositionCounts,
         int GraphDiagnosticCount,
         GraphConnectivityReport Connectivity,

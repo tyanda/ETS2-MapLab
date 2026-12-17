@@ -55,6 +55,12 @@ internal sealed class RoadDirectionCatalog
 
             foreach (var rule in rules)
             {
+                // Spawn density rules do not grant or deny player access.
+                if (rule.StartsWith("traffic_rule.s_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 var classification = ClassifyTrafficRule(rule);
                 if (classification == false)
                 {
@@ -96,11 +102,8 @@ internal sealed class RoadDirectionCatalog
     {
         ArgumentNullException.ThrowIfNull(road);
 
-        if (!road.ShowInUiMap)
-        {
-            return NavigationRoadDirection.Closed;
-        }
-
+        // ShowInUiMap is a rendering flag, not a traffic-access restriction.
+        // Hidden road geometry can still be part of a valid driving route.
         if (HasConfiguredOverride(road.Left?.Variant)
             || HasConfiguredOverride(road.Right?.Variant)
             || HasConfiguredOverride(road.Left?.TrafficRule)
@@ -241,13 +244,6 @@ internal sealed class RoadDirectionCatalog
             or "traffic_rule.trucks_only")
         {
             return true;
-        }
-
-        // Spawn rules (s_car_*, s_truck_*, s_bus_*, etc.) control traffic
-        // generation, not whether the player may drive on the lane.
-        if (rule.StartsWith("traffic_rule.s_", StringComparison.Ordinal))
-        {
-            return null;
         }
 
         // Overtaking, speed, and other lane behavior rules do not establish

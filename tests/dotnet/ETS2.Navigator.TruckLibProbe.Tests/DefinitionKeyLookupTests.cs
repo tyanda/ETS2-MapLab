@@ -67,4 +67,20 @@ public sealed class DefinitionKeyLookupTests
         Assert.False(found);
         Assert.Equal(string.Empty, matchedKey);
     }
+    [Fact]
+    public void ResolvesPrefabUnitNameUsingPrefabNamespace()
+    {
+        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["prefab.d_port_sf"] = "descriptor-path"
+        };
+
+        var found = DefinitionKeyLookup.TryGet(
+            definitions, "d_port_sf", "prefab.", out var value, out var matchedKey);
+
+        Assert.True(found);
+        Assert.Equal("descriptor-path", value);
+        Assert.Equal("prefab.d_port_sf", matchedKey);
+    }
+
 }

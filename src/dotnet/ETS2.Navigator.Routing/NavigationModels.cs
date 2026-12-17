@@ -22,13 +22,39 @@ public sealed record NavigationRoad(
     bool GpsAvoid,
     NavigationRoadDirection Direction = NavigationRoadDirection.Unknown);
 
+public enum NavigationEdgeKind
+{
+    Road = 0,
+    PrefabCurve = 1
+}
+
+public sealed record NavigationPrefabConnector(
+    ulong PrefabUid,
+    int CurveIndex,
+    ulong FromPhysicalNodeUid,
+    ulong ToPhysicalNodeUid,
+    int FromPpdNodeIndex,
+    int ToPpdNodeIndex,
+    byte FromLane,
+    byte ToLane,
+    double LengthMeters,
+    MapPoint Start,
+    MapPoint End);
+
 public sealed record NavigationEdge(
     ulong RoadUid,
     ulong FromNodeUid,
     ulong ToNodeUid,
     double LengthMeters,
     string RoadType,
-    bool IsReverse = false);
+    bool IsReverse = false,
+    NavigationEdgeKind Kind = NavigationEdgeKind.Road,
+    ulong? PrefabUid = null,
+    int? PrefabCurveIndex = null,
+    byte? FromLane = null,
+    byte? ToLane = null,
+    MapPoint? GeometryStart = null,
+    MapPoint? GeometryEnd = null);
 
 public sealed record GraphBuildDiagnostic(
     string Code,
@@ -77,4 +103,6 @@ public sealed record NavigationGraphBuildResult(
     IReadOnlyList<GraphBuildDiagnostic> DiagnosticSamples)
 {
     public int DirectedEdgeCount => Graph.Edges.Count;
+
+    public int IncludedPrefabConnectorCount { get; init; }
 }

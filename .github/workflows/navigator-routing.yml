@@ -5,6 +5,7 @@ on:
     branches:
       - feature/navigator-trucklib-probe
       - feature/navigator-full-integration-v2
+      - feature/prefab-ai-navigation-graph
   pull_request:
     branches:
       - main

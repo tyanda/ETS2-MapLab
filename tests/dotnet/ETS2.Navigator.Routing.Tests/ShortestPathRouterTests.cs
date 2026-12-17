@@ -195,6 +195,86 @@ public sealed class ShortestPathRouterTests
     }
 
     [Fact]
+    public void RoutesBetweenRoadsThroughDirectedPrefabCurve()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 10, 0),
+            new NavigationNode(3, 20, 0),
+            new NavigationNode(4, 30, 0)
+        };
+        var roads = new[]
+        {
+            new NavigationRoad(10, 1, 2, 10, "road", false, NavigationRoadDirection.ForwardOnly),
+            new NavigationRoad(11, 3, 4, 20, "road", false, NavigationRoadDirection.ForwardOnly)
+        };
+        var prefabCurves = new[]
+        {
+            new NavigationPrefabConnector(
+                PrefabUid: 100,
+                CurveIndex: 7,
+                FromPhysicalNodeUid: 2,
+                ToPhysicalNodeUid: 3,
+                FromPpdNodeIndex: 0,
+                ToPpdNodeIndex: 1,
+                FromLane: 0,
+                ToLane: 0,
+                LengthMeters: 15,
+                Start: new MapPoint(10, 0),
+                End: new MapPoint(20, 0))
+        };
+
+        var build = NavigationGraphCompiler.Build(nodes, roads, prefabCurves);
+        var route = ShortestPathRouter.FindShortestRoute(
+            build.Graph,
+            new MapPoint(0, 0),
+            new MapPoint(30, 0),
+            maximumSnapDistanceMeters: 5);
+
+        Assert.True(route.Found);
+        Assert.Equal(45d, route.TotalDistanceMeters!.Value);
+        Assert.Equal(1, build.IncludedPrefabConnectorCount);
+        Assert.Equal(
+            new[] { NavigationEdgeKind.Road, NavigationEdgeKind.PrefabCurve, NavigationEdgeKind.Road },
+            route.Segments.Select(edge => edge.Kind));
+        Assert.Equal(7, route.Segments[1].PrefabCurveIndex);
+        Assert.Equal(100UL, route.Segments[1].PrefabUid);
+        Assert.Equal(new MapPoint(10, 0), route.Segments[1].GeometryStart);
+        Assert.Equal(new MapPoint(20, 0), route.Segments[1].GeometryEnd);
+    }
+
+    [Fact]
+    public void PrefabCurveRemainsDirectedAndDoesNotInventReverseTravel()
+    {
+        var nodes = new[]
+        {
+            new NavigationNode(1, 0, 0),
+            new NavigationNode(2, 10, 0)
+        };
+        var prefabCurves = new[]
+        {
+            new NavigationPrefabConnector(
+                100, 0, 1, 2, 0, 1, 0, 0, 10,
+                new MapPoint(0, 0),
+                new MapPoint(10, 0))
+        };
+
+        var graph = NavigationGraphCompiler.Build(
+            nodes,
+            Array.Empty<NavigationRoad>(),
+            prefabCurves).Graph;
+
+        var forward = ShortestPathRouter.FindShortestRoute(
+            graph, new MapPoint(0, 0), new MapPoint(10, 0), 5);
+        var reverse = ShortestPathRouter.FindShortestRoute(
+            graph, new MapPoint(10, 0), new MapPoint(0, 0), 5);
+
+        Assert.True(forward.Found);
+        Assert.False(reverse.Found);
+    }
+
+    [Fact]
     public void SkipsInvalidRoadLengthsAndReportsThem()
     {
         var nodes = new[]

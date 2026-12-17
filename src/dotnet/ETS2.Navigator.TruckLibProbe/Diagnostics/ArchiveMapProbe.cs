@@ -15,7 +15,10 @@ internal static class ArchiveMapProbe
     private static readonly string[] SectorExtensions =
         [".base", ".data", ".desc", ".aux", ".snd", ".layer"];
 
-    public static int Run(string gameDirectory, RouteRequest? routeRequest = null)
+    public static int Run(
+        string gameDirectory,
+        RouteRequest? routeRequest = null,
+        IReadOnlyCollection<(int X, int Z)>? requestedSectorCoordinates = null)
     {
         if (!Directory.Exists(gameDirectory))
         {
@@ -206,15 +209,54 @@ internal static class ArchiveMapProbe
                 }
             }
 
-            var validBaseFiles = parsedSectorFiles
-                .Select(file => file.Path)
-                .ToArray();
-
-            var sectors = parsedSectorFiles
+            var allSectors = parsedSectorFiles
                 .Select(file => file.Coordinate)
                 .Distinct()
                 .OrderBy(sector => sector.X)
                 .ThenBy(sector => sector.Z)
+                .ToArray();
+
+            var requestedCoordinateSet = requestedSectorCoordinates is null
+                ? null
+                : requestedSectorCoordinates.ToHashSet();
+
+            if (requestedCoordinateSet is not null)
+            {
+                var discoveredCoordinateSet = allSectors
+                    .Select(sector => (sector.X, sector.Z))
+                    .ToHashSet();
+                var missingRequested = requestedCoordinateSet
+                    .Where(coordinate => !discoveredCoordinateSet.Contains(coordinate))
+                    .OrderBy(coordinate => coordinate.X)
+                    .ThenBy(coordinate => coordinate.Z)
+                    .ToArray();
+
+                if (missingRequested.Length > 0)
+                {
+                    var missingText = string.Join(", ", missingRequested.Select(
+                        coordinate => $"({coordinate.X}, {coordinate.Z})"));
+                    var error = $"Запрошенные сектора отсутствуют в архивах ETS2: {missingText}.";
+                    Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                    WriteFailureReport(gameDirectory, archiveNames, errors, error, invalidSectorFiles: invalidSectorFiles);
+                    return 2;
+                }
+            }
+
+            var sectors = requestedCoordinateSet is null
+                ? allSectors
+                : allSectors
+                    .Where(sector => requestedCoordinateSet.Contains((sector.X, sector.Z)))
+                    .OrderBy(sector => sector.X)
+                    .ThenBy(sector => sector.Z)
+                    .ToArray();
+
+            var selectedCoordinateSet = sectors
+                .Select(sector => (sector.X, sector.Z))
+                .ToHashSet();
+
+            var validBaseFiles = parsedSectorFiles
+                .Where(file => selectedCoordinateSet.Contains((file.Coordinate.X, file.Coordinate.Z)))
+                .Select(file => file.Path)
                 .ToArray();
 
             Console.WriteLine(
@@ -225,7 +267,9 @@ internal static class ArchiveMapProbe
 
             if (sectors.Length == 0)
             {
-                const string error = "Не найдено ни одного корректно именованного .base сектора.";
+                string error = requestedCoordinateSet is null
+                    ? "Не найдено ни одного корректно именованного .base сектора."
+                    : "Ни один из запрошенных секторов не найден.";
                 Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
                 WriteFailureReport(
                     gameDirectory,
@@ -261,7 +305,12 @@ internal static class ArchiveMapProbe
                 return 1;
             }
 
-            Console.WriteLine($"[ArchiveMapProbe] Корректно распознано секторов: {sectors.Length}");
+            Console.WriteLine($"[ArchiveMapProbe] Всего обнаружено секторов: {allSectors.Length}");
+            Console.WriteLine($"[ArchiveMapProbe] Выбрано для загрузки секторов: {sectors.Length}");
+            foreach (var sector in sectors)
+            {
+                Console.WriteLine($"[ArchiveMapProbe]   - ({sector.X}, {sector.Z})");
+            }
 
             uint mapFormatVersion;
             using (var stream = assetLoader.Open("/map/europe.mbd"))
@@ -279,6 +328,13 @@ internal static class ArchiveMapProbe
             var roads = roadItems.Length;
             var prefabs = items.OfType<Prefab>().Count();
 
+            // Extract PPD curves and map their lane endpoints to physical prefab nodes.
+            // These directed prefab-curve edges are compiled together with road edges.
+            var prefabNavigation = PrefabNavigationProbe.Run(
+                assetLoader,
+                items.OfType<Prefab>(),
+                "output");
+
             var roadDirectionCatalog = RoadDirectionCatalog.Load(assetLoader);
             var routeNodes = roadItems
                 .SelectMany(road => new[] { road.Node, road.ForwardNode })
@@ -287,6 +343,14 @@ internal static class ArchiveMapProbe
                     node!.Uid,
                     node.Position.X,
                     node.Position.Z))
+                .Concat(items.OfType<Prefab>()
+                    .Where(prefab => prefab.Nodes is not null)
+                    .SelectMany(prefab => prefab.Nodes!)
+                    .Where(node => node is not null)
+                    .Select(node => new NavigationNode(
+                        node.Uid,
+                        node.Position.X,
+                        node.Position.Z)))
                 .GroupBy(node => node.Uid)
                 .Select(group => group.First())
                 .ToArray();
@@ -300,7 +364,10 @@ internal static class ArchiveMapProbe
                 road.GpsAvoid,
                 roadDirectionCatalog.Resolve(road)));
 
-            var graphBuild = NavigationGraphCompiler.Build(routeNodes, routeRoads);
+            var graphBuild = NavigationGraphCompiler.Build(
+                routeNodes,
+                routeRoads,
+                prefabNavigation.Connectors);
             var connectivity = GraphConnectivityAnalyzer.Analyze(graphBuild.Graph);
             string navigationGraphPath = string.Empty;
 
@@ -417,6 +484,9 @@ internal static class ArchiveMapProbe
                 MapFormatVersion: mapFormatVersion,
                 SectorFiles: sectorFileCounts,
                 RequestedSectors: sectors.Length,
+                RequestedSectorCoordinates: sectors
+                    .Select(sector => $"({sector.X}, {sector.Z})")
+                    .ToList(),
                 LoadedSectors: loadedRequestedSectors,
                 FailedSectors: failedSectors,
                 InvalidSectorFiles: invalidSectorFiles,
@@ -469,7 +539,12 @@ internal static class ArchiveMapProbe
                 Connectivity: connectivity,
                 GraphDiagnostics: graphBuild.DiagnosticSamples.ToList(),
                 DirectionWarnings: roadDirectionCatalog.Warnings.ToList(),
-                NavigationGraphPath: navigationGraphPath);
+                NavigationGraphPath: navigationGraphPath,
+                PrefabNavigationGraphPath: prefabNavigation.OutputPath,
+                PrefabNavigationCurveCount: prefabNavigation.CurveCount,
+                PrefabNavigationTransitionCount: prefabNavigation.TransitionCount,
+                PrefabNavigationConnectorCount: prefabNavigation.PrefabConnectorCount,
+                PrefabNavigationDiagnosticCount: prefabNavigation.DiagnosticCount);
 
             var outputPath = WriteReport(report);
 
@@ -506,6 +581,12 @@ internal static class ArchiveMapProbe
                 $"isolatedNodes={connectivity.IsolatedNodeCount}, " +
                 $"largestComponent={connectivity.LargestComponentNodeCount}");
             Console.WriteLine($"[Graph] Экспорт графа: {navigationGraphPath}");
+            Console.WriteLine(
+                $"[PrefabNav] prefabs={prefabNavigation.LoadedPrefabCount}/{prefabNavigation.PrefabCount}, " +
+                $"curves={prefabNavigation.CurveCount}, transitions={prefabNavigation.TransitionCount}, " +
+                $"physicalConnectors={prefabNavigation.PrefabConnectorCount}, " +
+                $"diagnostics={prefabNavigation.DiagnosticCount}");
+            Console.WriteLine($"[PrefabNav] Экспорт AI-сети префабов: {prefabNavigation.OutputPath}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
             if (routeRequest is not null)
@@ -541,7 +622,9 @@ internal static class ArchiveMapProbe
 
                 Console.WriteLine(
                     $"[Route] Кратчайший путь: {route.TotalDistanceMeters!.Value:F1} м, " +
-                    $"roads={route.Segments.Count}, expanded={route.ExpandedNodeCount}");
+                    $"roads={route.Segments.Count(edge => edge.Kind == NavigationEdgeKind.Road)}, " +
+                    $"prefabCurves={route.Segments.Count(edge => edge.Kind == NavigationEdgeKind.PrefabCurve)}, " +
+                    $"expanded={route.ExpandedNodeCount}");
                 var startSnap = route.StartSnap
                     ?? throw new InvalidOperationException("A found route must include a start snap.");
                 var destinationSnap = route.DestinationSnap
@@ -612,6 +695,7 @@ internal static class ArchiveMapProbe
             DirectedEdgeCount = graphBuild.DirectedEdgeCount,
             InputRoadCount = graphBuild.InputRoadCount,
             IncludedRoadCount = graphBuild.IncludedRoadCount,
+            IncludedPrefabConnectorCount = graphBuild.IncludedPrefabConnectorCount,
             ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
             ExcludedUnknownDirectionRoadCount = graphBuild.ExcludedUnknownDirectionRoadCount,
             ClosedRoadCount = graphBuild.ClosedRoadCount,
@@ -652,6 +736,22 @@ internal static class ArchiveMapProbe
 
         foreach (var segment in route.Segments)
         {
+            if (segment.Kind == NavigationEdgeKind.PrefabCurve)
+            {
+                if (segment.GeometryStart is { } prefabStart
+                    && segment.GeometryEnd is { } prefabEnd)
+                {
+                    if (geometry.Count == 0)
+                    {
+                        geometry.Add(new { X = prefabStart.X, Y = 0.0, Z = prefabStart.Z });
+                    }
+
+                    geometry.Add(new { X = prefabEnd.X, Y = 0.0, Z = prefabEnd.Z });
+                }
+
+                continue;
+            }
+
             if (!roadsByUid.TryGetValue(segment.RoadUid, out var road))
             {
                 continue;
@@ -699,6 +799,8 @@ internal static class ArchiveMapProbe
             LoadedRoadCount = roads.Count,
             GraphNodeCount = graphBuild.Graph.Nodes.Count,
             GraphEdgeCount = graphBuild.Graph.Edges.Count,
+            IncludedRoadCount = graphBuild.IncludedRoadCount,
+            IncludedPrefabConnectorCount = graphBuild.IncludedPrefabConnectorCount,
             InputRoadCount = graphBuild.InputRoadCount,
             ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
             GraphDiagnosticCount = graphBuild.DiagnosticCount,
@@ -957,7 +1059,7 @@ internal static class ArchiveMapProbe
 
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.failure.json");
         File.WriteAllText(
             outputPath,
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
@@ -975,6 +1077,7 @@ internal static class ArchiveMapProbe
         uint MapFormatVersion,
         Dictionary<string, int> SectorFiles,
         int RequestedSectors,
+        List<string> RequestedSectorCoordinates,
         int LoadedSectors,
         List<string> FailedSectors,
         List<InvalidSectorFile> InvalidSectorFiles,
@@ -1009,7 +1112,12 @@ internal static class ArchiveMapProbe
         GraphConnectivityReport Connectivity,
         List<GraphBuildDiagnostic> GraphDiagnostics,
         List<string> DirectionWarnings,
-        string NavigationGraphPath);
+        string NavigationGraphPath,
+        string PrefabNavigationGraphPath,
+        int PrefabNavigationCurveCount,
+        int PrefabNavigationTransitionCount,
+        int PrefabNavigationConnectorCount,
+        int PrefabNavigationDiagnosticCount);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,

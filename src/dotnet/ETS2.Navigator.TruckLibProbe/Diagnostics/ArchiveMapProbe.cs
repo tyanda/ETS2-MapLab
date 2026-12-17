@@ -279,6 +279,14 @@ internal static class ArchiveMapProbe
             var roads = roadItems.Length;
             var prefabs = items.OfType<Prefab>().Count();
 
+            // Export the PPD AI routing network separately from the physical road graph.
+            // Road-to-prefab connectors are not synthesized until control-node mapping
+            // has been validated against real game map data.
+            var prefabNavigation = PrefabNavigationProbe.Run(
+                assetLoader,
+                items.OfType<Prefab>(),
+                "output");
+
             var roadDirectionCatalog = RoadDirectionCatalog.Load(assetLoader);
             var routeNodes = roadItems
                 .SelectMany(road => new[] { road.Node, road.ForwardNode })
@@ -469,7 +477,11 @@ internal static class ArchiveMapProbe
                 Connectivity: connectivity,
                 GraphDiagnostics: graphBuild.DiagnosticSamples.ToList(),
                 DirectionWarnings: roadDirectionCatalog.Warnings.ToList(),
-                NavigationGraphPath: navigationGraphPath);
+                NavigationGraphPath: navigationGraphPath,
+                PrefabNavigationGraphPath: prefabNavigation.OutputPath,
+                PrefabNavigationCurveCount: prefabNavigation.CurveCount,
+                PrefabNavigationTransitionCount: prefabNavigation.TransitionCount,
+                PrefabNavigationDiagnosticCount: prefabNavigation.DiagnosticCount);
 
             var outputPath = WriteReport(report);
 
@@ -506,6 +518,11 @@ internal static class ArchiveMapProbe
                 $"isolatedNodes={connectivity.IsolatedNodeCount}, " +
                 $"largestComponent={connectivity.LargestComponentNodeCount}");
             Console.WriteLine($"[Graph] Экспорт графа: {navigationGraphPath}");
+            Console.WriteLine(
+                $"[PrefabNav] prefabs={prefabNavigation.LoadedPrefabCount}/{prefabNavigation.PrefabCount}, " +
+                $"curves={prefabNavigation.CurveCount}, transitions={prefabNavigation.TransitionCount}, " +
+                $"diagnostics={prefabNavigation.DiagnosticCount}");
+            Console.WriteLine($"[PrefabNav] Экспорт AI-сети префабов: {prefabNavigation.OutputPath}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
 
             if (routeRequest is not null)
@@ -1009,7 +1026,11 @@ internal static class ArchiveMapProbe
         GraphConnectivityReport Connectivity,
         List<GraphBuildDiagnostic> GraphDiagnostics,
         List<string> DirectionWarnings,
-        string NavigationGraphPath);
+        string NavigationGraphPath,
+        string PrefabNavigationGraphPath,
+        int PrefabNavigationCurveCount,
+        int PrefabNavigationTransitionCount,
+        int PrefabNavigationDiagnosticCount);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,

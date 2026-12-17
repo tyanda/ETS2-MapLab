@@ -484,6 +484,9 @@ internal static class ArchiveMapProbe
                 MapFormatVersion: mapFormatVersion,
                 SectorFiles: sectorFileCounts,
                 RequestedSectors: sectors.Length,
+                RequestedSectorCoordinates: sectors
+                    .Select(sector => $"({sector.X}, {sector.Z})")
+                    .ToList(),
                 LoadedSectors: loadedRequestedSectors,
                 FailedSectors: failedSectors,
                 InvalidSectorFiles: invalidSectorFiles,
@@ -1074,6 +1077,7 @@ internal static class ArchiveMapProbe
         uint MapFormatVersion,
         Dictionary<string, int> SectorFiles,
         int RequestedSectors,
+        List<string> RequestedSectorCoordinates,
         int LoadedSectors,
         List<string> FailedSectors,
         List<InvalidSectorFile> InvalidSectorFiles,

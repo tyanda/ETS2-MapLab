@@ -81,6 +81,32 @@ public class Program
         }
 
         if (args.Length > 0
+            && string.Equals(args[0], "--probe-archive-map-cluster", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length < 4 || (args.Length - 2) % 2 != 0 || string.IsNullOrWhiteSpace(args[1]))
+            {
+                Console.Error.WriteLine(
+                    "[ArchiveMapProbe] Usage: --probe-archive-map-cluster <ETS2 game directory> <sectorX> <sectorZ> [<sectorX> <sectorZ> ...]");
+                return 2;
+            }
+
+            var selectedSectors = new List<SectorCoordinate>();
+            for (int index = 2; index < args.Length; index += 2)
+            {
+                if (!int.TryParse(args[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var sectorX)
+                    || !int.TryParse(args[index + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var sectorZ))
+                {
+                    Console.Error.WriteLine("[ArchiveMapProbe] Sector coordinates must be integer X/Z pairs.");
+                    return 2;
+                }
+
+                selectedSectors.Add(new SectorCoordinate(sectorX, sectorZ));
+            }
+
+            return ArchiveMapProbe.Run(args[1], sectorFilter: selectedSectors);
+        }
+
+        if (args.Length > 0
             && string.Equals(args[0], "--probe-archive-map", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))

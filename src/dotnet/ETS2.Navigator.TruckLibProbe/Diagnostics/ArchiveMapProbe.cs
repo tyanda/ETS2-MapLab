@@ -481,6 +481,7 @@ internal static class ArchiveMapProbe
                 PrefabNavigationGraphPath: prefabNavigation.OutputPath,
                 PrefabNavigationCurveCount: prefabNavigation.CurveCount,
                 PrefabNavigationTransitionCount: prefabNavigation.TransitionCount,
+                PrefabNavigationConnectorCount: prefabNavigation.PrefabConnectorCount,
                 PrefabNavigationDiagnosticCount: prefabNavigation.DiagnosticCount);
 
             var outputPath = WriteReport(report);
@@ -521,6 +522,7 @@ internal static class ArchiveMapProbe
             Console.WriteLine(
                 $"[PrefabNav] prefabs={prefabNavigation.LoadedPrefabCount}/{prefabNavigation.PrefabCount}, " +
                 $"curves={prefabNavigation.CurveCount}, transitions={prefabNavigation.TransitionCount}, " +
+                $"physicalConnectors={prefabNavigation.PrefabConnectorCount}, " +
                 $"diagnostics={prefabNavigation.DiagnosticCount}");
             Console.WriteLine($"[PrefabNav] Экспорт AI-сети префабов: {prefabNavigation.OutputPath}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
@@ -1030,6 +1032,7 @@ internal static class ArchiveMapProbe
         string PrefabNavigationGraphPath,
         int PrefabNavigationCurveCount,
         int PrefabNavigationTransitionCount,
+        int PrefabNavigationConnectorCount,
         int PrefabNavigationDiagnosticCount);
 
     private sealed record ArchiveMapProbeFailureReport(

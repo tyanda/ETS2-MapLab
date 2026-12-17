@@ -213,8 +213,9 @@ class BaseSection:
 
 
 def _common(r: Reader) -> None:
-    # UID, ten k-DOP floats, four flag bytes and view-distance byte.
-    r.take(8 + 40 + 4 + 1, "common k-DOP prefix")
+    # _skip_item has already consumed the 8-byte item UID.
+    # Skip only ten k-DOP floats, four flag bytes and view-distance byte.
+    r.take(40 + 4 + 1, "common k-DOP suffix")
 
 
 def _spheres(r: Reader) -> None:

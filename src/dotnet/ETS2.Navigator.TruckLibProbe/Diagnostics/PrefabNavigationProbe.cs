@@ -102,7 +102,8 @@ internal static class PrefabNavigationProbe
                 if (prefab.Nodes.Count != descriptorNodes.Count)
                 {
                     diagnostics.Add(
-                        $"Prefab 0x{prefab.Uid:X16}: physical node count {prefab.Nodes.Count} differs from PPD control node count {descriptorNodes.Count}; connector mapping is withheld.");
+                        $"Prefab 0x{prefab.Uid:X16}: physical node count {prefab.Nodes.Count} differs from PPD control node count {descriptorNodes.Count}; world transform and connector mapping are withheld.");
+                    continue;
                 }
 
                 // TruckLib rotates Prefab.Nodes when the PPD origin changes.

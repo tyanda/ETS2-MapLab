@@ -10,8 +10,22 @@ public static class NavigationGraphCompiler
         IEnumerable<NavigationRoad> sourceRoads,
         bool includeGpsAvoidRoads = false)
     {
+        return Build(
+            sourceNodes,
+            sourceRoads,
+            Array.Empty<NavigationPrefabConnector>(),
+            includeGpsAvoidRoads);
+    }
+
+    public static NavigationGraphBuildResult Build(
+        IEnumerable<NavigationNode> sourceNodes,
+        IEnumerable<NavigationRoad> sourceRoads,
+        IEnumerable<NavigationPrefabConnector> sourcePrefabConnectors,
+        bool includeGpsAvoidRoads = false)
+    {
         ArgumentNullException.ThrowIfNull(sourceNodes);
         ArgumentNullException.ThrowIfNull(sourceRoads);
+        ArgumentNullException.ThrowIfNull(sourcePrefabConnectors);
 
         var diagnostics = new List<GraphBuildDiagnostic>(MaximumDiagnosticSamples);
         int diagnosticCount = 0;
@@ -45,7 +59,8 @@ public static class NavigationGraphCompiler
         }
 
         var inputRoads = sourceRoads.ToArray();
-        var edges = new List<NavigationEdge>(inputRoads.Length * 2);
+        var inputPrefabConnectors = sourcePrefabConnectors.ToArray();
+        var edges = new List<NavigationEdge>((inputRoads.Length * 2) + inputPrefabConnectors.Length);
         var seenRoadUids = new HashSet<ulong>();
         int excludedGpsAvoid = 0;
         int excludedUnknownDirection = 0;
@@ -146,6 +161,73 @@ public static class NavigationGraphCompiler
             }
         }
 
+        var seenPrefabCurves = new HashSet<(ulong PrefabUid, int CurveIndex)>();
+        int includedPrefabConnectors = 0;
+
+        foreach (var connector in inputPrefabConnectors
+            .OrderBy(item => item.PrefabUid)
+            .ThenBy(item => item.CurveIndex))
+        {
+            if (!seenPrefabCurves.Add((connector.PrefabUid, connector.CurveIndex)))
+            {
+                AddDiagnostic(
+                    "duplicate_prefab_curve",
+                    $"Prefab 0x{connector.PrefabUid:X16} contains duplicate navigation curve {connector.CurveIndex}.");
+                continue;
+            }
+
+            if (connector.CurveIndex < 0
+                || !nodes.ContainsKey(connector.FromPhysicalNodeUid)
+                || !nodes.ContainsKey(connector.ToPhysicalNodeUid))
+            {
+                AddDiagnostic(
+                    "unresolved_prefab_connector",
+                    $"Prefab 0x{connector.PrefabUid:X16} curve {connector.CurveIndex} references a physical node absent from the graph.");
+                continue;
+            }
+
+            if (connector.FromPhysicalNodeUid == connector.ToPhysicalNodeUid)
+            {
+                AddDiagnostic(
+                    "self_loop_prefab_curve",
+                    $"Prefab 0x{connector.PrefabUid:X16} curve {connector.CurveIndex} connects a physical node to itself.");
+                continue;
+            }
+
+            if (!double.IsFinite(connector.LengthMeters) || connector.LengthMeters <= 0)
+            {
+                AddDiagnostic(
+                    "invalid_prefab_curve_length",
+                    $"Prefab 0x{connector.PrefabUid:X16} curve {connector.CurveIndex} has invalid length {connector.LengthMeters}.");
+                continue;
+            }
+
+            if (!double.IsFinite(connector.Start.X) || !double.IsFinite(connector.Start.Z)
+                || !double.IsFinite(connector.End.X) || !double.IsFinite(connector.End.Z))
+            {
+                AddDiagnostic(
+                    "invalid_prefab_curve_geometry",
+                    $"Prefab 0x{connector.PrefabUid:X16} curve {connector.CurveIndex} has non-finite endpoint coordinates.");
+                continue;
+            }
+
+            edges.Add(new NavigationEdge(
+                RoadUid: 0,
+                FromNodeUid: connector.FromPhysicalNodeUid,
+                ToNodeUid: connector.ToPhysicalNodeUid,
+                LengthMeters: connector.LengthMeters,
+                RoadType: "prefab_curve",
+                IsReverse: false,
+                Kind: NavigationEdgeKind.PrefabCurve,
+                PrefabUid: connector.PrefabUid,
+                PrefabCurveIndex: connector.CurveIndex,
+                FromLane: connector.FromLane,
+                ToLane: connector.ToLane,
+                GeometryStart: connector.Start,
+                GeometryEnd: connector.End));
+            includedPrefabConnectors++;
+        }
+
         var outgoingMutable = new Dictionary<ulong, List<NavigationEdge>>();
         var destinations = new HashSet<ulong>();
 
@@ -211,7 +293,10 @@ public static class NavigationGraphCompiler
             excludedUnknownDirection,
             closedRoads,
             diagnosticCount,
-            diagnostics);
+            diagnostics)
+        {
+            IncludedPrefabConnectorCount = includedPrefabConnectors
+        };
     }
 
     private static NavigationEdge CreateEdge(NavigationRoad road, bool reverse)

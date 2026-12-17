@@ -279,9 +279,8 @@ internal static class ArchiveMapProbe
             var roads = roadItems.Length;
             var prefabs = items.OfType<Prefab>().Count();
 
-            // Export the PPD AI routing network separately from the physical road graph.
-            // Road-to-prefab connectors are not synthesized until control-node mapping
-            // has been validated against real game map data.
+            // Extract PPD curves and map their lane endpoints to physical prefab nodes.
+            // These directed prefab-curve edges are compiled together with road edges.
             var prefabNavigation = PrefabNavigationProbe.Run(
                 assetLoader,
                 items.OfType<Prefab>(),
@@ -308,7 +307,10 @@ internal static class ArchiveMapProbe
                 road.GpsAvoid,
                 roadDirectionCatalog.Resolve(road)));
 
-            var graphBuild = NavigationGraphCompiler.Build(routeNodes, routeRoads);
+            var graphBuild = NavigationGraphCompiler.Build(
+                routeNodes,
+                routeRoads,
+                prefabNavigation.Connectors);
             var connectivity = GraphConnectivityAnalyzer.Analyze(graphBuild.Graph);
             string navigationGraphPath = string.Empty;
 
@@ -560,7 +562,9 @@ internal static class ArchiveMapProbe
 
                 Console.WriteLine(
                     $"[Route] Кратчайший путь: {route.TotalDistanceMeters!.Value:F1} м, " +
-                    $"roads={route.Segments.Count}, expanded={route.ExpandedNodeCount}");
+                    $"roads={route.Segments.Count(edge => edge.Kind == NavigationEdgeKind.Road)}, " +
+                    $"prefabCurves={route.Segments.Count(edge => edge.Kind == NavigationEdgeKind.PrefabCurve)}, " +
+                    $"expanded={route.ExpandedNodeCount}");
                 var startSnap = route.StartSnap
                     ?? throw new InvalidOperationException("A found route must include a start snap.");
                 var destinationSnap = route.DestinationSnap
@@ -631,6 +635,7 @@ internal static class ArchiveMapProbe
             DirectedEdgeCount = graphBuild.DirectedEdgeCount,
             InputRoadCount = graphBuild.InputRoadCount,
             IncludedRoadCount = graphBuild.IncludedRoadCount,
+            IncludedPrefabConnectorCount = graphBuild.IncludedPrefabConnectorCount,
             ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
             ExcludedUnknownDirectionRoadCount = graphBuild.ExcludedUnknownDirectionRoadCount,
             ClosedRoadCount = graphBuild.ClosedRoadCount,
@@ -671,6 +676,22 @@ internal static class ArchiveMapProbe
 
         foreach (var segment in route.Segments)
         {
+            if (segment.Kind == NavigationEdgeKind.PrefabCurve)
+            {
+                if (segment.GeometryStart is { } prefabStart
+                    && segment.GeometryEnd is { } prefabEnd)
+                {
+                    if (geometry.Count == 0)
+                    {
+                        geometry.Add(new { X = prefabStart.X, Y = 0.0, Z = prefabStart.Z });
+                    }
+
+                    geometry.Add(new { X = prefabEnd.X, Y = 0.0, Z = prefabEnd.Z });
+                }
+
+                continue;
+            }
+
             if (!roadsByUid.TryGetValue(segment.RoadUid, out var road))
             {
                 continue;
@@ -718,6 +739,8 @@ internal static class ArchiveMapProbe
             LoadedRoadCount = roads.Count,
             GraphNodeCount = graphBuild.Graph.Nodes.Count,
             GraphEdgeCount = graphBuild.Graph.Edges.Count,
+            IncludedRoadCount = graphBuild.IncludedRoadCount,
+            IncludedPrefabConnectorCount = graphBuild.IncludedPrefabConnectorCount,
             InputRoadCount = graphBuild.InputRoadCount,
             ExcludedGpsAvoidRoadCount = graphBuild.ExcludedGpsAvoidRoadCount,
             GraphDiagnosticCount = graphBuild.DiagnosticCount,

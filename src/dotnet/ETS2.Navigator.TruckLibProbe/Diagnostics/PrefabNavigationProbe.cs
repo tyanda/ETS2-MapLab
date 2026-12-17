@@ -9,6 +9,7 @@ using TruckLib.HashFs;
 using TruckLib.Models.Ppd;
 using TruckLib.ScsMap;
 using TruckLib.Sii;
+using ETS2.Navigator.Routing;
 
 namespace ETS2.Navigator.TruckLibProbe.Diagnostics;
 
@@ -35,7 +36,7 @@ internal static class PrefabNavigationProbe
         var curves = new List<object>();
         var transitions = new List<object>();
         var navNodes = new List<object>();
-        var prefabConnectors = new List<object>();
+        var prefabConnectors = new List<NavigationPrefabConnector>();
         var diagnostics = new List<string>();
         int loadedPrefabs = 0;
         int missingDefinitions = 0;
@@ -158,21 +159,18 @@ internal static class PrefabNavigationProbe
                         }
                         else
                         {
-                            prefabConnectors.Add(new
-                            {
-                                PrefabUid = prefab.Uid,
-                                PrefabModel = modelName,
-                                CurveIndex = index,
-                                FromPhysicalNodeUid = startPhysicalNodeUid,
-                                ToPhysicalNodeUid = endPhysicalNodeUid,
-                                FromPpdNodeIndex = startPpdNode,
-                                ToPpdNodeIndex = endPpdNode,
-                                FromLane = curve.LeadsToNodes.StartLane,
-                                ToLane = curve.LeadsToNodes.EndLane,
-                                Start = Point(start),
-                                End = Point(end),
-                                NavNodeIndex = navNodeIndex
-                            });
+                            prefabConnectors.Add(new NavigationPrefabConnector(
+                                PrefabUid: prefab.Uid,
+                                CurveIndex: index,
+                                FromPhysicalNodeUid: startPhysicalNodeUid.Value,
+                                ToPhysicalNodeUid: endPhysicalNodeUid.Value,
+                                FromPpdNodeIndex: startPpdNode,
+                                ToPpdNodeIndex: endPpdNode,
+                                FromLane: curve.LeadsToNodes.StartLane,
+                                ToLane: curve.LeadsToNodes.EndLane,
+                                LengthMeters: curve.Length,
+                                Start: new MapPoint(start.X, start.Z),
+                                End: new MapPoint(end.X, end.Z)));
                         }
 
                         curves.Add(new
@@ -346,7 +344,8 @@ internal static class PrefabNavigationProbe
             invalidCurveReferences,
             invalidNavNodeReferences,
             disconnectedTransitions,
-            nonReciprocalTransitions);
+            nonReciprocalTransitions,
+            prefabConnectors.ToArray());
     }
 
     private static Dictionary<string, string> LoadPrefabDefinitions(IFileSystem fileSystem)
@@ -433,4 +432,5 @@ internal sealed record PrefabNavigationProbeResult(
     int InvalidCurveReferenceCount,
     int InvalidNavNodeReferenceCount,
     int TransitionEndpointGapCount,
-    int NonReciprocalTransitionCount);
+    int NonReciprocalTransitionCount,
+    IReadOnlyList<NavigationPrefabConnector> Connectors);

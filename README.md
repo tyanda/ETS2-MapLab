@@ -13,7 +13,7 @@ A read-only ETS2 map research toolkit with an emerging shortest-distance navigat
 
 ## Current product boundary
 
-The current route command is a development milestone, not yet a complete in-game mod. Start and destination coordinates are supplied manually. PPD AI curves and their physical prefab-node references are exported separately for validation; they are not yet merged into the road routing graph. Live truck telemetry, company-yard access matching, a WPF route viewer and the transparent in-game HUD are not implemented yet.
+The current route command is a development milestone, not yet a complete in-game mod. Start and destination coordinates are supplied manually. Directed PPD AI curves are merged into the road routing graph through their mapped physical prefab nodes. This enables route search through prefab interiors, subject to validation against the installed game map. Live truck telemetry, company-yard access matching, a WPF route viewer and the transparent in-game HUD are not implemented yet.
 
 See:
 - [Navigator architecture and delivery plan](docs/NAVIGATOR_ARCHITECTURE_PLAN.md)
@@ -64,7 +64,7 @@ The command writes:
 - output/archive_navigation_route.json
 - output/prefab_navigation_graph.json (when prefab PPD data is available)
 
-The route objective is minimum Road length, not fastest travel time. Roads marked GPS avoid are excluded by default. Directed road orientation is preserved; reverse edges are not fabricated.
+The route objective is minimum total distance, using Road lengths and PPD AI curve lengths. Roads marked GPS avoid are excluded by default. Road and prefab-curve directions are preserved; reverse edges are not fabricated.
 
 ## Data policy
 

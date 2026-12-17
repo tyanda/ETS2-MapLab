@@ -62,6 +62,7 @@ public static class NavigationGraphCompiler
         var inputPrefabConnectors = sourcePrefabConnectors.ToArray();
         var edges = new List<NavigationEdge>((inputRoads.Length * 2) + inputPrefabConnectors.Length);
         var seenRoadUids = new HashSet<ulong>();
+        var roadDispositions = new List<RoadDisposition>(inputRoads.Length);
         int excludedGpsAvoid = 0;
         int excludedUnknownDirection = 0;
         int closedRoads = 0;
@@ -75,12 +76,16 @@ public static class NavigationGraphCompiler
                     "duplicate_road_uid",
                     $"Road UID 0x{road.Uid:X16} occurs more than once.",
                     road.Uid);
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.DuplicateRoadUid, road.Direction));
                 continue;
             }
 
             if (road.GpsAvoid && !includeGpsAvoidRoads)
             {
                 excludedGpsAvoid++;
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.ExcludedGpsAvoid, road.Direction));
                 continue;
             }
 
@@ -90,6 +95,8 @@ public static class NavigationGraphCompiler
                     "missing_road_endpoint",
                     $"Road 0x{road.Uid:X16} has a null endpoint reference.",
                     road.Uid);
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.MissingEndpoint, road.Direction));
                 continue;
             }
 
@@ -99,6 +106,8 @@ public static class NavigationGraphCompiler
                     "invalid_road_length",
                     $"Road 0x{road.Uid:X16} has invalid length {road.LengthMeters}.",
                     road.Uid);
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.InvalidLength, road.Direction));
                 continue;
             }
 
@@ -108,6 +117,8 @@ public static class NavigationGraphCompiler
                     "self_loop_road",
                     $"Road 0x{road.Uid:X16} connects a Node to itself.",
                     road.Uid);
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.SelfLoop, road.Direction));
                 continue;
             }
 
@@ -118,6 +129,8 @@ public static class NavigationGraphCompiler
                     "unresolved_road_endpoint",
                     $"Road 0x{road.Uid:X16} references a Node absent from the graph input.",
                     road.Uid);
+                roadDispositions.Add(new RoadDisposition(
+                    road.Uid, RoadDispositionReason.UnresolvedEndpoint, road.Direction));
                 continue;
             }
 
@@ -126,21 +139,29 @@ public static class NavigationGraphCompiler
                 case NavigationRoadDirection.ForwardOnly:
                     edges.Add(CreateEdge(road, reverse: false));
                     includedRoads++;
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.Included, road.Direction));
                     break;
 
                 case NavigationRoadDirection.ReverseOnly:
                     edges.Add(CreateEdge(road, reverse: true));
                     includedRoads++;
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.Included, road.Direction));
                     break;
 
                 case NavigationRoadDirection.Bidirectional:
                     edges.Add(CreateEdge(road, reverse: false));
                     edges.Add(CreateEdge(road, reverse: true));
                     includedRoads++;
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.Included, road.Direction));
                     break;
 
                 case NavigationRoadDirection.Closed:
                     closedRoads++;
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.Closed, road.Direction));
                     break;
 
                 case NavigationRoadDirection.Unknown:
@@ -149,6 +170,8 @@ public static class NavigationGraphCompiler
                         "unknown_road_direction",
                         $"Road 0x{road.Uid:X16} was excluded because its traffic direction could not be resolved.",
                         road.Uid);
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.ExcludedUnknownDirection, road.Direction));
                     break;
 
                 default:
@@ -157,9 +180,21 @@ public static class NavigationGraphCompiler
                         "invalid_road_direction",
                         $"Road 0x{road.Uid:X16} has unsupported direction value {(int)road.Direction}.",
                         road.Uid);
+                    roadDispositions.Add(new RoadDisposition(
+                        road.Uid, RoadDispositionReason.InvalidDirection, road.Direction));
                     break;
             }
         }
+
+        if (roadDispositions.Count != inputRoads.Length)
+        {
+            throw new InvalidOperationException(
+                $"Road disposition accounting mismatch: {roadDispositions.Count} dispositions for {inputRoads.Length} input roads.");
+        }
+
+        var roadDispositionCounts = roadDispositions
+            .GroupBy(disposition => disposition.Reason)
+            .ToDictionary(group => group.Key, group => group.Count());
 
         var seenPrefabCurves = new HashSet<(ulong PrefabUid, int CurveIndex)>();
         int includedPrefabConnectors = 0;
@@ -298,7 +333,9 @@ public static class NavigationGraphCompiler
             diagnosticCount,
             diagnostics)
         {
-            IncludedPrefabConnectorCount = includedPrefabConnectors
+            IncludedPrefabConnectorCount = includedPrefabConnectors,
+            RoadDispositions = roadDispositions,
+            RoadDispositionCounts = roadDispositionCounts
         };
     }
 

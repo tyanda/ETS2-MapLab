@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feature/navigator-full-integration
+      - feature/navigator-full-integration-v2
 
 jobs:
   build-and-test:

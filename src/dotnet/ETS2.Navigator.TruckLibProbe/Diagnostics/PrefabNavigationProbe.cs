@@ -58,7 +58,7 @@ internal static class PrefabNavigationProbe
 
             try
             {
-                if (fileSystem.EntryExists(descriptorPath) == EntryType.NotFound)
+                if (!fileSystem.FileExists(descriptorPath))
                 {
                     missingDescriptors++;
                     diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD not found: {descriptorPath}.");

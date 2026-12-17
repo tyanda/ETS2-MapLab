@@ -1025,7 +1025,7 @@ internal static class ArchiveMapProbe
     {
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.failure.json");
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
         File.WriteAllText(
             outputPath,
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
@@ -1056,7 +1056,7 @@ internal static class ArchiveMapProbe
 
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.json");
+        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.failure.json");
         File.WriteAllText(
             outputPath,
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

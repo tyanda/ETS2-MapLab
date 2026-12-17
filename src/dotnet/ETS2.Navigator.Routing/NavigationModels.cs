@@ -61,6 +61,25 @@ public sealed record GraphBuildDiagnostic(
     string Message,
     ulong? RoadUid = null);
 
+public enum RoadDispositionReason
+{
+    Included = 0,
+    ExcludedGpsAvoid = 1,
+    ExcludedUnknownDirection = 2,
+    Closed = 3,
+    DuplicateRoadUid = 4,
+    MissingEndpoint = 5,
+    InvalidLength = 6,
+    SelfLoop = 7,
+    UnresolvedEndpoint = 8,
+    InvalidDirection = 9
+}
+
+public sealed record RoadDisposition(
+    ulong RoadUid,
+    RoadDispositionReason Reason,
+    NavigationRoadDirection Direction);
+
 public sealed class NavigationGraph
 {
     internal NavigationGraph(
@@ -105,4 +124,10 @@ public sealed record NavigationGraphBuildResult(
     public int DirectedEdgeCount => Graph.Edges.Count;
 
     public int IncludedPrefabConnectorCount { get; init; }
+
+    public IReadOnlyList<RoadDisposition> RoadDispositions { get; init; } =
+        Array.Empty<RoadDisposition>();
+
+    public IReadOnlyDictionary<RoadDispositionReason, int> RoadDispositionCounts { get; init; } =
+        new Dictionary<RoadDispositionReason, int>();
 }

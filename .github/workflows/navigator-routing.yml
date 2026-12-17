@@ -4,9 +4,12 @@ on:
   push:
     branches:
       - feature/navigator-trucklib-probe
+      - feature/navigator-full-integration-v2
   pull_request:
     branches:
       - main
+      - feature/navigator-full-integration
+      - feature/navigator-full-integration-v2
 
 jobs:
   build-and-test:

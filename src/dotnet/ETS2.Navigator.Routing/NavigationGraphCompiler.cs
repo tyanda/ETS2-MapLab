@@ -45,9 +45,12 @@ public static class NavigationGraphCompiler
         }
 
         var inputRoads = sourceRoads.ToArray();
-        var edges = new List<NavigationEdge>(inputRoads.Length);
+        var edges = new List<NavigationEdge>(inputRoads.Length * 2);
         var seenRoadUids = new HashSet<ulong>();
         int excludedGpsAvoid = 0;
+        int excludedUnknownDirection = 0;
+        int closedRoads = 0;
+        int includedRoads = 0;
 
         foreach (var road in inputRoads.OrderBy(item => item.Uid))
         {
@@ -103,12 +106,44 @@ public static class NavigationGraphCompiler
                 continue;
             }
 
-            edges.Add(new NavigationEdge(
-                road.Uid,
-                road.BackwardNodeUid.Value,
-                road.ForwardNodeUid.Value,
-                road.LengthMeters,
-                road.RoadType ?? string.Empty));
+            switch (road.Direction)
+            {
+                case NavigationRoadDirection.ForwardOnly:
+                    edges.Add(CreateEdge(road, reverse: false));
+                    includedRoads++;
+                    break;
+
+                case NavigationRoadDirection.ReverseOnly:
+                    edges.Add(CreateEdge(road, reverse: true));
+                    includedRoads++;
+                    break;
+
+                case NavigationRoadDirection.Bidirectional:
+                    edges.Add(CreateEdge(road, reverse: false));
+                    edges.Add(CreateEdge(road, reverse: true));
+                    includedRoads++;
+                    break;
+
+                case NavigationRoadDirection.Closed:
+                    closedRoads++;
+                    break;
+
+                case NavigationRoadDirection.Unknown:
+                    excludedUnknownDirection++;
+                    AddDiagnostic(
+                        "unknown_road_direction",
+                        $"Road 0x{road.Uid:X16} was excluded because its traffic direction could not be resolved.",
+                        road.Uid);
+                    break;
+
+                default:
+                    excludedUnknownDirection++;
+                    AddDiagnostic(
+                        "invalid_road_direction",
+                        $"Road 0x{road.Uid:X16} has unsupported direction value {(int)road.Direction}.",
+                        road.Uid);
+                    break;
+            }
         }
 
         var outgoingMutable = new Dictionary<ulong, List<NavigationEdge>>();
@@ -130,6 +165,7 @@ public static class NavigationGraphCompiler
             pair => pair.Key,
             pair => (IReadOnlyList<NavigationEdge>)pair.Value
                 .OrderBy(edge => edge.RoadUid)
+                .ThenBy(edge => edge.IsReverse)
                 .ToArray());
 
         var startNodes = outgoing.Keys.OrderBy(uid => uid).ToArray();
@@ -170,10 +206,26 @@ public static class NavigationGraphCompiler
         return new NavigationGraphBuildResult(
             graph,
             inputRoads.Length,
-            edges.Count,
+            includedRoads,
             excludedGpsAvoid,
+            excludedUnknownDirection,
+            closedRoads,
             diagnosticCount,
             diagnostics);
+    }
+
+    private static NavigationEdge CreateEdge(NavigationRoad road, bool reverse)
+    {
+        ulong from = reverse ? road.ForwardNodeUid!.Value : road.BackwardNodeUid!.Value;
+        ulong to = reverse ? road.BackwardNodeUid!.Value : road.ForwardNodeUid!.Value;
+
+        return new NavigationEdge(
+            road.Uid,
+            from,
+            to,
+            road.LengthMeters,
+            road.RoadType ?? string.Empty,
+            reverse);
     }
 
     private static double Distance(double x1, double z1, double x2, double z2)

@@ -246,7 +246,10 @@ public static class NavigationGraphCompiler
         var outgoing = outgoingMutable.ToDictionary(
             pair => pair.Key,
             pair => (IReadOnlyList<NavigationEdge>)pair.Value
-                .OrderBy(edge => edge.RoadUid)
+                .OrderBy(edge => edge.Kind)
+                .ThenBy(edge => edge.RoadUid)
+                .ThenBy(edge => edge.PrefabUid)
+                .ThenBy(edge => edge.PrefabCurveIndex)
                 .ThenBy(edge => edge.IsReverse)
                 .ToArray());
 

@@ -294,6 +294,14 @@ internal static class ArchiveMapProbe
                     node!.Uid,
                     node.Position.X,
                     node.Position.Z))
+                .Concat(items.OfType<Prefab>()
+                    .Where(prefab => prefab.Nodes is not null)
+                    .SelectMany(prefab => prefab.Nodes!)
+                    .Where(node => node is not null)
+                    .Select(node => new NavigationNode(
+                        node.Uid,
+                        node.Position.X,
+                        node.Position.Z)))
                 .GroupBy(node => node.Uid)
                 .Select(group => group.First())
                 .ToArray();

@@ -10,6 +10,7 @@ using TruckLib.Models.Ppd;
 using TruckLib.ScsMap;
 using TruckLib.Sii;
 using ETS2.Navigator.Routing;
+using NavigationMapPoint = ETS2.Navigator.Routing.MapPoint;
 
 namespace ETS2.Navigator.TruckLibProbe.Diagnostics;
 
@@ -169,8 +170,8 @@ internal static class PrefabNavigationProbe
                                 FromLane: curve.LeadsToNodes.StartLane,
                                 ToLane: curve.LeadsToNodes.EndLane,
                                 LengthMeters: curve.Length,
-                                Start: new MapPoint(start.X, start.Z),
-                                End: new MapPoint(end.X, end.Z)));
+                                Start: new NavigationMapPoint(start.X, start.Z),
+                                End: new NavigationMapPoint(end.X, end.Z)));
                         }
 
                         curves.Add(new

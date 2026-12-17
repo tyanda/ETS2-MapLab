@@ -1,10 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using System.Reflection;
 using System.Text.Json;
 using TruckLib;
 using TruckLib.HashFs;
@@ -65,18 +63,18 @@ internal static class PrefabNavigationProbe
                     continue;
                 }
 
-                using var source = fileSystem.Open(descriptorPath);
-                using var buffer = new MemoryStream();
-                source.CopyTo(buffer);
-                var tempPath = Path.Combine(Path.GetTempPath(), $"ets2-maplab-{Guid.NewGuid():N}.ppd");
+                // TruckLib can read the descriptor directly from the mounted archive.
+                // Avoid copying proprietary game assets to a temporary file.
+                var descriptor = PrefabDescriptor.Open(descriptorPath, fileSystem);
+                var descriptorNodes = descriptor.Nodes;
+                var descriptorCurves = descriptor.NavCurves;
+                var descriptorNavNodes = descriptor.NavNodes;
 
-                try
-                {
-                    File.WriteAllBytes(tempPath, buffer.ToArray());
-                    var descriptor = PrefabDescriptor.Open(tempPath);
-                    var descriptorNodes = ReadSequence(GetProperty(descriptor, "Nodes"));
-                    var descriptorCurves = ReadSequence(GetProperty(descriptor, "NavCurves"));
-                    var descriptorNavNodes = ReadSequence(GetProperty(descriptor, "NavNodes"));
+                    if (descriptorNodes.Count == 0)
+                    {
+                        diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: PPD contains no control nodes ({descriptorPath}).");
+                        continue;
+                    }
 
                     if (descriptorCurves.Count == 0)
                     {
@@ -99,26 +97,25 @@ internal static class PrefabNavigationProbe
                         originIndex = 0;
                     }
 
-                    var localOrigin = ReadVector3(GetProperty(descriptorNodes[originIndex], "Position"));
+                    var localOrigin = descriptorNodes[originIndex].Position;
                     var worldOriginNode = prefab.Nodes[0];
                     var worldOrigin = worldOriginNode.Position;
                     var rotation = worldOriginNode.Rotation;
 
-                    Vector3 ToWorld(object? rawPosition)
+                    Vector3 ToWorld(Vector3 localPosition)
                     {
-                        var local = ReadVector3(rawPosition);
-                        return Vector3.Transform(local - localOrigin, rotation) + worldOrigin;
+                        return Vector3.Transform(localPosition - localOrigin, rotation) + worldOrigin;
                     }
 
-                    var localCurves = new List<(Vector3 Start, Vector3 End, List<int> Next, List<int> Previous, int? NavNode)>();
+                    var localCurves = new List<(Vector3 Start, Vector3 End, List<int> Next, List<int> Previous, int NavNode)>();
                     for (var index = 0; index < descriptorCurves.Count; index++)
                     {
                         var curve = descriptorCurves[index];
-                        var start = ToWorld(GetProperty(curve, "StartPosition"));
-                        var end = ToWorld(GetProperty(curve, "EndPosition"));
-                        var next = ReadIntSequence(GetProperty(curve, "NextLines") ?? GetProperty(curve, "NextCurves"));
-                        var previous = ReadIntSequence(GetProperty(curve, "PreviousLines") ?? GetProperty(curve, "PrevLines") ?? GetProperty(curve, "PreviousCurves"));
-                        var navNodeIndex = ReadNullableInt(GetProperty(curve, "NavNodeIndex"));
+                        var start = ToWorld(curve.StartPosition);
+                        var end = ToWorld(curve.EndPosition);
+                        var next = curve.NextLines.Select(value => (int)value).ToList();
+                        var previous = curve.PreviousLines.Select(value => (int)value).ToList();
+                        var navNodeIndex = checked((int)curve.NavNodeIndex);
 
                         localCurves.Add((start, end, next, previous, navNodeIndex));
                         curves.Add(new
@@ -129,15 +126,22 @@ internal static class PrefabNavigationProbe
                             CurveIndex = index,
                             Start = Point(start),
                             End = Point(end),
-                            StartRotation = GetProperty(curve, "StartRotation")?.ToString(),
-                            EndRotation = GetProperty(curve, "EndRotation")?.ToString(),
-                            NavNodeIndex = navNodeIndex
+                            StartRotation = QuaternionValue(curve.StartRotation),
+                            EndRotation = QuaternionValue(curve.EndRotation),
+                            NavNodeIndex = navNodeIndex,
+                            LeadsToNodes = new
+                            {
+                                EndNode = curve.LeadsToNodes.EndNode,
+                                EndLane = curve.LeadsToNodes.EndLane,
+                                StartNode = curve.LeadsToNodes.StartNode,
+                                StartLane = curve.LeadsToNodes.StartLane
+                            }
                         });
 
-                        if (navNodeIndex is int navIndex && (navIndex < 0 || navIndex >= descriptorNavNodes.Count))
+                        if (navNodeIndex < 0 || navNodeIndex >= descriptorNavNodes.Count)
                         {
                             invalidNavNodeReferences++;
-                            diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} references invalid nav node index {navIndex}.");
+                            diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: curve {index} references invalid nav node index {navNodeIndex}.");
                         }
                     }
 
@@ -196,19 +200,22 @@ internal static class PrefabNavigationProbe
                     for (var navIndex = 0; navIndex < descriptorNavNodes.Count; navIndex++)
                     {
                         var navNode = descriptorNavNodes[navIndex];
-                        var connections = ReadSequence(GetProperty(navNode, "Connections"));
+                        var connections = navNode.Connections.Select(connection => new
+                        {
+                            TargetNodeIndex = (int)connection.TargetNodeIndex,
+                            connection.Length,
+                            CurveIndices = connection.CurveIndices.Select(value => (int)value).ToArray()
+                        }).ToArray();
+
                         foreach (var connection in connections)
                         {
-                            var targetNavNode = ReadNullableInt(GetProperty(connection, "TargetNavNodeIndex"));
-                            var connectionCurves = ReadIntSequence(GetProperty(connection, "CurveIndices"));
-                            if (targetNavNode is int targetIndex
-                                && (targetIndex < 0 || targetIndex >= descriptorNavNodes.Count))
+                            if (connection.TargetNodeIndex < 0 || connection.TargetNodeIndex >= descriptorNavNodes.Count)
                             {
                                 invalidNavNodeReferences++;
-                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing target nav node {targetIndex}.");
+                                diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing target nav node {connection.TargetNodeIndex}.");
                             }
 
-                            foreach (var curveIndex in connectionCurves)
+                            foreach (var curveIndex in connection.CurveIndices)
                             {
                                 if (curveIndex < 0 || curveIndex >= descriptorCurves.Count)
                                 {
@@ -216,25 +223,18 @@ internal static class PrefabNavigationProbe
                                     diagnostics.Add($"Prefab 0x{prefab.Uid:X16}: nav node {navIndex} references missing curve {curveIndex}.");
                                 }
                             }
-
-                            navNodes.Add(new
-                            {
-                                PrefabUid = prefab.Uid,
-                                NavNodeIndex = navIndex,
-                                Type = GetProperty(navNode, "Type")?.ToString(),
-                                TargetNavNodeIndex = targetNavNode,
-                                CurveIndices = connectionCurves
-                            });
                         }
+
+                        navNodes.Add(new
+                        {
+                            PrefabUid = prefab.Uid,
+                            NavNodeIndex = navNode.Index,
+                            Type = navNode.Type.ToString(),
+                            Connections = connections
+                        });
                     }
 
-                    loadedPrefabs++;
-                }
-                finally
-                {
-                    try { File.Delete(tempPath); } catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                }
+                loadedPrefabs++;
             }
             catch (Exception ex)
             {
@@ -342,49 +342,13 @@ internal static class PrefabNavigationProbe
 
     private static object Point(Vector3 point) => new { X = point.X, Y = point.Y, Z = point.Z };
 
-    private static object? GetProperty(object? instance, string name)
+    private static object QuaternionValue(Quaternion value) => new
     {
-        if (instance is null) return null;
-        return instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public)?.GetValue(instance);
-    }
-
-    private static List<object> ReadSequence(object? value)
-    {
-        if (value is not IEnumerable sequence || value is string) return [];
-        return sequence.Cast<object?>().Where(item => item is not null).Cast<object>().ToList();
-    }
-
-    private static List<int> ReadIntSequence(object? value)
-    {
-        return ReadSequence(value)
-            .Select(item => ReadNullableInt(item))
-            .Where(item => item.HasValue)
-            .Select(item => item!.Value)
-            .ToList();
-    }
-
-    private static int? ReadNullableInt(object? value)
-    {
-        if (value is null) return null;
-        try { return Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture); }
-        catch (FormatException) { return null; }
-        catch (InvalidCastException) { return null; }
-        catch (OverflowException) { return null; }
-    }
-
-    private static Vector3 ReadVector3(object? value)
-    {
-        if (value is Vector3 vector) return vector;
-        if (value is null) throw new InvalidDataException("PPD vector is null.");
-
-        var x = Convert.ToSingle(GetProperty(value, "X"), System.Globalization.CultureInfo.InvariantCulture);
-        var y = Convert.ToSingle(GetProperty(value, "Y"), System.Globalization.CultureInfo.InvariantCulture);
-        var z = Convert.ToSingle(GetProperty(value, "Z"), System.Globalization.CultureInfo.InvariantCulture);
-        var result = new Vector3(x, y, z);
-        if (!float.IsFinite(result.X) || !float.IsFinite(result.Y) || !float.IsFinite(result.Z))
-            throw new InvalidDataException("PPD vector contains non-finite coordinates.");
-        return result;
-    }
+        X = value.X,
+        Y = value.Y,
+        Z = value.Z,
+        W = value.W
+    };
 
     private static string Normalize(object? value)
     {

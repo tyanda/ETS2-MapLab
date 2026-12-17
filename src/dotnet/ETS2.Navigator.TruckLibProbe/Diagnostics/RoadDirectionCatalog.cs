@@ -132,8 +132,10 @@ internal sealed class RoadDirectionCatalog
         var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
         var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
 
-        if (!roadLooks.TryGetValue(leftLookName, out var leftRoadLook)
-            || !roadLooks.TryGetValue(rightLookName, out var rightRoadLook))
+        if (!DefinitionKeyLookup.TryGet(
+                roadLooks, leftLookName, "road.", out var leftRoadLook, out _)
+            || !DefinitionKeyLookup.TryGet(
+                roadLooks, rightLookName, "road.", out var rightRoadLook, out _))
         {
             return NavigationRoadDirection.Unknown;
         }
@@ -195,12 +197,21 @@ internal sealed class RoadDirectionCatalog
 
         if (variantName.Length > 0)
         {
-            var matchingVariants = ReadArray(roadLook, variantsAttribute)
-                .Where(roadTemplateVariants.ContainsKey)
-                .Select(name => roadTemplateVariants[name])
-                .Where(variant => ReadArray(variant, "variant_names[]")
-                    .Contains(variantName, StringComparer.OrdinalIgnoreCase))
-                .ToArray();
+            var matchingVariants = new List<Unit>();
+            foreach (var variantReference in ReadArray(roadLook, variantsAttribute))
+            {
+                if (DefinitionKeyLookup.TryGet(
+                        roadTemplateVariants,
+                        variantReference,
+                        "road_template_variant.",
+                        out var variant,
+                        out _)
+                    && ReadArray(variant, "variant_names[]")
+                        .Contains(variantName, StringComparer.OrdinalIgnoreCase))
+                {
+                    matchingVariants.Add(variant);
+                }
+            }
 
             // Never silently fall back to the base lane layout when a selected
             // variant cannot be resolved or more than one definition matches it.
@@ -227,7 +238,12 @@ internal sealed class RoadDirectionCatalog
 
         foreach (var laneName in laneNames)
         {
-            if (!truckLaneAccess.TryGetValue(laneName, out var allowsTruck))
+            if (!DefinitionKeyLookup.TryGet(
+                    truckLaneAccess,
+                    laneName,
+                    "traffic_lane_data.",
+                    out var allowsTruck,
+                    out _))
             {
                 hasUnknownLane = true;
                 continue;

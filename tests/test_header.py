@@ -16,6 +16,12 @@ def test_decode_game_id_token() -> None:
     assert decode_token(0x0000000000750461) == "euro2"
 
 
+
+def test_decode_prism_tokens_matches_known_token_values() -> None:
+    # Values are cross-checked against TruckLib.Token.StringToToken.
+    assert decode_token(0x0000000000024CEB) == "ger1"
+    assert decode_token(0x0000000000750461) == "euro2"
+
 def test_parse_map_header() -> None:
     header = parse_map_header(SAMPLE_HEADER)
 

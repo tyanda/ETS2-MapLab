@@ -1,3 +1,4 @@
+using TruckLib;
 using ETS2.Navigator.TruckLibProbe.Diagnostics;
 using Xunit;
 
@@ -80,7 +81,16 @@ public sealed class DefinitionKeyLookupTests
 
         Assert.True(found);
         Assert.Equal("descriptor-path", value);
-        Assert.Equal("prefab.d_port_sf", matchedKey);
+        Assert.Equal("prefab.d_port_sf", mat
+    [Theory]
+    [InlineData("ger1", 0x0000000000024CEBul)]
+    [InlineData("euro2", 0x0000000000750461ul)]
+    public void TruckLibTokenEncodingMatchesPythonParserVectors(string tokenText, ulong expectedValue)
+    {
+        Assert.Equal(expectedValue, Token.StringToToken(tokenText));
+        Assert.Equal(tokenText, Token.TokenToString(expectedValue));
+    }
+chedKey);
     }
 
 }

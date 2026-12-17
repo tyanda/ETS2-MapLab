@@ -50,26 +50,31 @@ internal sealed class RoadDirectionCatalog
             }
 
             bool truckAllowed = false;
+            bool truckDenied = false;
             bool unknownRule = false;
 
             foreach (var rule in rules)
             {
                 var classification = ClassifyTrafficRule(rule);
-                if (classification == true)
+                if (classification == false)
+                {
+                    truckDenied = true;
+                }
+                else if (classification == true)
                 {
                     truckAllowed = true;
-                    break;
                 }
-
-                if (classification is null)
+                else
                 {
                     unknownRule = true;
                 }
             }
 
-            catalog.truckLaneAccess[lane.Name] = truckAllowed
-                ? true
-                : unknownRule ? null : false;
+            // A restriction wins over a general road-access rule. Spawn-only
+            // rules (s_*) do not grant lane access to trucks.
+            catalog.truckLaneAccess[lane.Name] = truckDenied
+                ? false
+                : truckAllowed ? true : unknownRule ? null : false;
         }
 
         if (catalog.roadLooks.Count == 0)
@@ -219,30 +224,34 @@ internal sealed class RoadDirectionCatalog
     {
         var rule = ruleName.Trim().ToLowerInvariant();
 
-        if (rule.Contains("no_truck", StringComparison.Ordinal)
-            || rule.Contains("car_only", StringComparison.Ordinal)
-            || rule.Contains("bus_only", StringComparison.Ordinal))
+        // Explicit truck restrictions take precedence over traffic_rule.road.
+        if (rule is "traffic_rule.no_trucks"
+            or "traffic_rule.trucks_forbidden"
+            or "traffic_rule.cars_only"
+            or "traffic_rule.car_only"
+            or "traffic_rule.bus_only"
+            or "traffic_rule.pedestrians_only")
         {
             return false;
         }
 
-        if (rule.Contains("truck", StringComparison.Ordinal)
-            || rule == "traffic_rule.road"
-            || rule.StartsWith("traffic_rule.road.", StringComparison.Ordinal)
-            || rule == "traffic_rule.all"
-            || rule == "traffic_rule.vehicle")
+        // These rules explicitly allow trucks. Do not treat arbitrary names
+        // containing "truck" as access rules: s_truck_* rules control spawning.
+        if (rule is "traffic_rule.road"
+            or "traffic_rule.trucks_only")
         {
             return true;
         }
 
-        if (rule.Contains("car", StringComparison.Ordinal)
-            || rule.Contains("bus", StringComparison.Ordinal)
-            || rule.Contains("train", StringComparison.Ordinal)
-            || rule.Contains("pedestrian", StringComparison.Ordinal))
+        // Spawn rules (s_car_*, s_truck_*, s_bus_*, etc.) control traffic
+        // generation, not whether the player may drive on the lane.
+        if (rule.StartsWith("traffic_rule.s_", StringComparison.Ordinal))
         {
-            return false;
+            return null;
         }
 
+        // Overtaking, speed, and other lane behavior rules do not establish
+        // vehicle access by themselves.
         return null;
     }
 

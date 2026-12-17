@@ -145,19 +145,6 @@ internal sealed class RoadDirectionCatalog
         var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
         var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
 
-        if (reasons.Count > 0)
-        {
-            return new RoadDirectionResolution(
-                NavigationRoadDirection.Unknown,
-                reasons,
-                leftLookName,
-                rightLookName,
-                null,
-                null,
-                leftTrafficRuleName,
-                rightTrafficRuleName);
-        }
-
         bool leftLookResolved = DefinitionKeyLookup.TryGet(
             roadLooks, leftLookName, "road.", out var leftRoadLook, out var leftResolvedKey);
         bool rightLookResolved = DefinitionKeyLookup.TryGet(
@@ -225,7 +212,9 @@ internal sealed class RoadDirectionCatalog
                 leftLookName,
                 rightLookName,
                 leftResolvedKey,
-                rightResolvedKey);
+                rightResolvedKey,
+                leftTrafficRuleName,
+                rightTrafficRuleName);
         }
 
         // In right-hand traffic the right lane group follows the road item's
@@ -247,7 +236,9 @@ internal sealed class RoadDirectionCatalog
             leftLookName,
             rightLookName,
             leftResolvedKey,
-            rightResolvedKey);
+            rightResolvedKey,
+            leftTrafficRuleName,
+            rightTrafficRuleName);
     }
 
     private string ResolveLookName(object? sideLook, object? roadType)

@@ -54,27 +54,27 @@ The supplied JSON reports:
 
 \`RoadDirectionCounts = { Unknown: 146391 }\`
 
-The recorded unknown-reason counters are:
+The supplied pre-fix report recorded these per-side counters:
 
-- \`road_look_left_missing = 136540\`
-- \`road_look_right_missing = 136540\`
-- \`traffic_rule_right = 9691\`
-- \`traffic_rule_left = 1875\`
+- `road_look_left_missing = 136540`
+- `road_look_right_missing = 136540`
+- `traffic_rule_right = 9691`
+- `traffic_rule_left = 1875`
 
-These are per-side/reason counters, not mutually exclusive terminal dispositions. They must not be added together.
+These are overlapping diagnostics from that earlier resolver, not mutually exclusive terminal dispositions. They must not be added together. The TrafficRule counts are historical: the current resolver preserves the left/right TrafficRule unit names in diagnostics but does not treat their mere presence as an unresolved direction blocker.
 
-The current repository implementation previously treated any non-empty `RoadSide.TrafficRule` as an unresolved direction blocker. That was too conservative: TruckLib documents this field as a unit name for a traffic-rule variant, while SCS defines lane access through the `traffic_lane_data` entries referenced by road looks. The resolver now preserves left/right TrafficRule values in diagnostics without treating their mere presence as a one-way or access restriction.
+TruckLib documents RoadSide.TrafficRule as a unit name for a traffic-rule variant. Lane access is derived from the traffic-lane units referenced by road looks. Do not infer one-way direction from the presence of a TrafficRule token alone.
 
-The resolver still requires both side road-look definitions to resolve before classifying lanes. That remains deliberately conservative until a real sample proves the correct fallback for a missing side look.
+The resolver still requires both side road-look definitions to resolve before classifying lanes. For road looks it now tries the exact key first, then the exact `road.`-qualified key only if that key exists.
 
-The report's definition list contains \`road.ger1\`, but not \`road.ger_1\`. Its sample Road has \`RoadType=ger1\`, an empty Left.Look and \`Right.Look=ger_1\`. Therefore:
+The report's definition list contains `road.ger1`, but not `road.ger_1`. Its sample Road has `RoadType=ger1`, an empty Left.Look and `Right.Look=ger_1`. Therefore:
 
-- A short lookup key such as \`ger1\` does not currently match the fully qualified SII unit key \`road.ger1\` unless a verified prefix-resolution step is added.
-- \`ger_1\` is a distinct observed value. There is no \`road.ger_1\` key in the inspected definition list. It must not be aliased to \`ger1\`.
-- A safe resolver may try the exact key first, then try the exact namespace-qualified key only if that exact key exists. It must preserve the raw key and must not strip underscores or otherwise rewrite names.
+- `ger1` can resolve through the verified `road.ger1` namespace fallback.
+- `ger_1` remains a distinct observed value. There is no `road.ger_1` key in the inspected definition list. It must not be aliased to `ger1`.
+- Road template variant references and traffic-lane references are resolved by their exact unit names. Their SII class names are not safe substitute prefixes.
+- Prefab model references use the `prefab.` namespace, not `prefab_model.`.
 
-This is strong evidence of a namespace-resolution defect for keys such as \`ger1\`; it is not proof that every missing side look can be repaired by prefixing \`road.\`.
-
+This is evidence of a namespace-resolution defect for short RoadLook keys such as `ger1`; it is not proof that every missing side look can be repaired by prefixing `road.`.
 ## 3. Prefab definition-resolution evidence
 
 The supplied report records:

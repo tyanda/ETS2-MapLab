@@ -9,6 +9,14 @@ using ETS2.Navigator.Routing;
 
 namespace ETS2.Navigator.TruckLibProbe.Diagnostics;
 
+internal sealed record RoadDirectionResolution(
+    NavigationRoadDirection Direction,
+    IReadOnlyList<string> Reasons,
+    string LeftLookName,
+    string RightLookName,
+    string? LeftResolvedDefinitionKey,
+    string? RightResolvedDefinitionKey);
+
 /// <summary>
 /// Resolves travel direction from the road-look lane configuration.
 /// Road item red/green endpoints describe geometry orientation, not access direction.
@@ -115,46 +123,109 @@ internal sealed class RoadDirectionCatalog
         return catalog;
     }
 
-    public NavigationRoadDirection Resolve(Road road)
+    public NavigationRoadDirection Resolve(Road road) =>
+        ResolveDetailed(road).Direction;
+
+    public RoadDirectionResolution ResolveDetailed(Road road)
     {
         ArgumentNullException.ThrowIfNull(road);
+
+        var reasons = new List<string>();
 
         // ShowInUiMap is a rendering flag, not a traffic-access restriction.
         // Hidden road geometry can still be part of a valid driving route.
         // TrafficRule is a separate rule-variant reference and is intentionally
         // unresolved until its semantics are parsed rather than guessed.
-        if (HasConfiguredOverride(road.Left?.TrafficRule)
-            || HasConfiguredOverride(road.Right?.TrafficRule))
+        if (HasConfiguredOverride(road.Left?.TrafficRule))
         {
-            return NavigationRoadDirection.Unknown;
+            reasons.Add("traffic_rule_left");
+        }
+
+        if (HasConfiguredOverride(road.Right?.TrafficRule))
+        {
+            reasons.Add("traffic_rule_right");
         }
 
         var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
         var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
 
-        if (!DefinitionKeyLookup.TryGet(
-                roadLooks, leftLookName, "road.", out var leftRoadLook, out _)
-            || !DefinitionKeyLookup.TryGet(
-                roadLooks, rightLookName, "road.", out var rightRoadLook, out _))
+        if (reasons.Count > 0)
         {
-            return NavigationRoadDirection.Unknown;
+            return new RoadDirectionResolution(
+                NavigationRoadDirection.Unknown,
+                reasons,
+                leftLookName,
+                rightLookName,
+                null,
+                null);
+        }
+
+        bool leftLookResolved = DefinitionKeyLookup.TryGet(
+            roadLooks, leftLookName, "road.", out var leftRoadLook, out var leftResolvedKey);
+        bool rightLookResolved = DefinitionKeyLookup.TryGet(
+            roadLooks, rightLookName, "road.", out var rightRoadLook, out var rightResolvedKey);
+
+        if (!leftLookResolved)
+        {
+            reasons.Add("road_look_left_missing");
+        }
+
+        if (!rightLookResolved)
+        {
+            reasons.Add("road_look_right_missing");
+        }
+
+        if (reasons.Count > 0)
+        {
+            return new RoadDirectionResolution(
+                NavigationRoadDirection.Unknown,
+                reasons,
+                leftLookName,
+                rightLookName,
+                leftLookResolved ? leftResolvedKey : null,
+                rightLookResolved ? rightResolvedKey : null);
         }
 
         var left = ResolveSide(
             leftRoadLook,
             "lanes_left[]",
             "template_variants_left[]",
-            road.Left?.Variant);
+            road.Left?.Variant,
+            "left",
+            out var leftReason);
 
         var right = ResolveSide(
             rightRoadLook,
             "lanes_right[]",
             "template_variants_right[]",
-            road.Right?.Variant);
+            road.Right?.Variant,
+            "right",
+            out var rightReason);
+
+        if (left is null && leftReason is not null)
+        {
+            reasons.Add(leftReason);
+        }
+
+        if (right is null && rightReason is not null)
+        {
+            reasons.Add(rightReason);
+        }
 
         if (left is null || right is null)
         {
-            return NavigationRoadDirection.Unknown;
+            if (reasons.Count == 0)
+            {
+                reasons.Add("road_direction_unresolved");
+            }
+
+            return new RoadDirectionResolution(
+                NavigationRoadDirection.Unknown,
+                reasons,
+                leftLookName,
+                rightLookName,
+                leftResolvedKey,
+                rightResolvedKey);
         }
 
         // In right-hand traffic the right lane group follows the road item's
@@ -162,22 +233,21 @@ internal sealed class RoadDirectionCatalog
         bool forward = road.LeftHandTraffic ? left.Value : right.Value;
         bool reverse = road.LeftHandTraffic ? right.Value : left.Value;
 
-        if (forward && reverse)
-        {
-            return NavigationRoadDirection.Bidirectional;
-        }
+        var direction = forward && reverse
+            ? NavigationRoadDirection.Bidirectional
+            : forward
+                ? NavigationRoadDirection.ForwardOnly
+                : reverse
+                    ? NavigationRoadDirection.ReverseOnly
+                    : NavigationRoadDirection.Closed;
 
-        if (forward)
-        {
-            return NavigationRoadDirection.ForwardOnly;
-        }
-
-        if (reverse)
-        {
-            return NavigationRoadDirection.ReverseOnly;
-        }
-
-        return NavigationRoadDirection.Closed;
+        return new RoadDirectionResolution(
+            direction,
+            Array.Empty<string>(),
+            leftLookName,
+            rightLookName,
+            leftResolvedKey,
+            rightResolvedKey);
     }
 
     private string ResolveLookName(object? sideLook, object? roadType)
@@ -190,8 +260,11 @@ internal sealed class RoadDirectionCatalog
         Unit roadLook,
         string lanesAttribute,
         string variantsAttribute,
-        object? selectedVariant)
+        object? selectedVariant,
+        string sideName,
+        out string? unknownReason)
     {
+        unknownReason = null;
         var laneNames = ReadArray(roadLook, lanesAttribute);
         var variantName = Normalize(selectedVariant);
 
@@ -217,6 +290,7 @@ internal sealed class RoadDirectionCatalog
             // variant cannot be resolved or more than one definition matches it.
             if (matchingVariants.Count != 1)
             {
+                unknownReason = $"road_template_variant_{sideName}_unresolved";
                 return null;
             }
 
@@ -246,6 +320,7 @@ internal sealed class RoadDirectionCatalog
                     out _))
             {
                 hasUnknownLane = true;
+                unknownReason ??= $"traffic_lane_data_{sideName}_missing";
                 continue;
             }
 
@@ -258,6 +333,7 @@ internal sealed class RoadDirectionCatalog
             if (allowsTruck is null)
             {
                 hasUnknownLane = true;
+                unknownReason ??= $"traffic_lane_access_{sideName}_unknown";
             }
         }
 

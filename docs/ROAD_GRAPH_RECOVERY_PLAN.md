@@ -1,11 +1,21 @@
 # Road Graph Recovery Plan — Zero Edges
 
-**Status:** Diagnostic plan; no implementation changes authorized by this document  
+**Status:** In progress; forensic audit and initial resolver/diagnostic implementation are in PR #5; local sector-cluster validation is pending  
 **Date:** 2026-12-17  
 **Repository:** [tyanda/ETS2-MapLab](https://github.com/tyanda/ETS2-MapLab)  
 **Related architecture:** [ETS2 Navigator — Architecture & Delivery Plan](NAVIGATOR_ARCHITECTURE_PLAN.md)
 
 ---
+
+## Current execution status
+
+- Phase 0 repository/branch separation and Phase 1 source-path accounting: documented in [ROAD_GRAPH_FORENSIC_FINDINGS.md](ROAD_GRAPH_FORENSIC_FINDINGS.md).
+- Confirmed Road disposition accounting: 146,391 = 362 GPS-avoid + 146,029 unknown direction in the supplied baseline.
+- Added exact-first, namespace-qualified definition lookup for RoadLook and prefab model keys; variant and traffic-lane references remain exact unit-name lookups.
+- Removed the incorrect assumption that a non-empty RoadSide.TrafficRule alone makes a road direction unknown.
+- Added one terminal disposition per input Road and a hard accounting invariant.
+- Added Python parser and .NET regression checks to GitHub Actions. Latest CI build and test steps pass.
+- Not yet validated against the installed ETS2 archives after these changes. The focused local sector-cluster run remains the next acceptance gate; the full 603-sector scan remains deferred.
 
 ## 1. Objective
 
@@ -336,18 +346,19 @@ Do not copy GPL-licensed source into this repository without a deliberate licens
 
 ## 8. Immediate next task
 
-Perform **Phase 0 and the read-only portion of Phase 1**. Produce a short forensic report containing:
+Run the focused 2×2 adjacent-sector probe against the maintainer's installed ETS2 data using the command in [ROAD_GRAPH_FORENSIC_FINDINGS.md](ROAD_GRAPH_FORENSIC_FINDINGS.md).
 
-1. Exact repository/branch/commit/project that produced the zero-edge metrics.
-2. Exact method and control-flow path from Road record to edge insertion.
-3. Every condition that can exclude a Road.
-4. The specific path taken by the 362 non-unknown roads.
-5. The first minimal real Road sample to compare against TruckLib.
-6. The smallest next test needed to prove or disprove the leading hypothesis.
+Review these fields before expanding the test area:
 
-Do not implement fixes in this task. Once the report identifies the failing stage, create narrowly scoped implementation issues for the verified defect(s).
+1. `RoadDirectionCounts` and `RoadDirectionUnknownReasonCounts`.
+2. Direction-resolution examples, including raw RoadLook values and resolved definition keys.
+3. `RoadDispositionCounts`, which must sum exactly to the number of Road items in the selected cluster.
+4. Directed edge count and connected-component distribution.
+5. Prefab definition-key matches, missing definitions, missing PPD descriptors, curves and physical connectors.
 
----
+If the cluster still produces no valid edges, use the emitted examples to isolate the remaining lookup or lane-resolution stage. Do not run the full 603-sector acceptance scan until the cluster result is understood.
+
+The GitHub-hosted CI cannot access the installed game archives. The local probe output is therefore the required next evidence gate, not an optional performance check.
 
 ## 9. Completion definition
 

@@ -733,23 +733,48 @@ Every phase must preserve these rules:
 
 ---
 
-## 13. Immediate next implementation task
+## 13. Current implementation state and next task
 
-Create **ETS2.Navigator.TruckLibProbe** as the first C# project.
+### Completed
 
-It must do only five things:
+- Phase 0 compatibility spike: the user confirmed that TruckLib 0.5.4 loads all 603 discovered vanilla sectors from the six archives exposing /map/europe.
+- Archive and sector diagnostics are retained in ETS2.Navigator.TruckLibProbe. The probe does not modify game archives.
+- A separate ETS2.Navigator.Routing library compiles directed Road edges from Road.Node to Road.ForwardNode.
+- The first route cost is minimum cached Road length in metres. Roads carrying TruckLib's GpsAvoid flag are excluded by default.
+- A* uses a scaled straight-line lower-bound heuristic. The scale is reduced when any included edge length is shorter than its endpoint chord, preserving admissibility.
+- The route command accepts manual ETS2 world X/Z start and destination coordinates, applies a maximum snap distance, and writes the selected Road sequence plus sampled TruckLib Road spline geometry to output/archive_navigation_route.json.
+- Five routing unit tests pass in GitHub Actions. The Windows .NET 10 workflow builds the Probe and Routing projects with zero warnings and zero errors.
 
-1. Open the installed vanilla map through TruckLib.
-2. Load a deliberately selected cluster of neighbouring sectors.
-3. Count MapItems, Nodes, Road and Prefab objects.
-4. For each Road, print its UID, backward Node UID, forward Node UID, length and road type.
-5. Export a small JSON diagnostic report with a source manifest and unresolved-reference counts.
+### Current command
 
-Do not add WPF, telemetry, A* or SQLite to this first probe. The purpose is to prove that TruckLib can read the exact installed game data and that the resulting object references are usable.
+```powershell
+dotnet build .\src\dotnet\ETS2.Navigator.TruckLibProbe\ETS2.Navigator.TruckLibProbe.csproj -c Release
+dotnet test .\tests\dotnet\ETS2.Navigator.Routing.Tests\ETS2.Navigator.Routing.Tests.csproj -c Release
 
-After that probe is accepted, implement the extraction DTOs and graph compiler. This keeps the project moving from a verified data source instead of building several layers on top of an untested assumption.
+.\src\dotnet\ETS2.Navigator.TruckLibProbe\bin\Release\net10.0-windows\ETS2.Navigator.TruckLibProbe.exe --route-archive-map "<ETS2 game directory>" <startX> <startZ> <destinationX> <destinationZ>
+```
 
----
+Coordinates are ETS2 world X/Z metres. The default node snap distance is 250 metres.
+
+### Not implemented yet
+
+- Interactive map-based selection of start and destination.
+- Live truck position and heading from a verified telemetry provider.
+- Company-yard entrance/exit connectors.
+- Route progress, next-manoeuvre calculation and automatic rerouting.
+- WPF route viewer and transparent in-game HUD.
+- Full archive-priority handling for arbitrary mod archives or seasonal External Map Data.
+
+### Immediate next implementation task
+
+Build the interactive route-selection and visualization layer around the now-tested routing core:
+
+1. Export a versioned navigation graph with a source manifest from the loaded vanilla map.
+2. Add a map view that lets the user choose start and destination positions without hand-entering world coordinates.
+3. Render the selected route from Road spline geometry and expose route distance and segment details.
+4. After the map-only workflow is proven, add a version-checked telemetry provider and the transparent HUD.
+
+Do not patch or rewrite the original map data to suppress unresolved-reference diagnostics. Those diagnostics remain useful for graph validation, but they are not a reason to modify game files.
 
 ## 14. Reference links
 

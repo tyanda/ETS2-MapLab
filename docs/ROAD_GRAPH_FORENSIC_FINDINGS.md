@@ -63,10 +63,9 @@ The recorded unknown-reason counters are:
 
 These are per-side/reason counters, not mutually exclusive terminal dispositions. They must not be added together.
 
-The current repository implementation confirms two conservative failure paths:
+The current repository implementation previously treated any non-empty `RoadSide.TrafficRule` as an unresolved direction blocker. That was too conservative: TruckLib documents this field as a unit name for a traffic-rule variant, while SCS defines lane access through the `traffic_lane_data` entries referenced by road looks. The resolver now preserves left/right TrafficRule values in diagnostics without treating their mere presence as a one-way or access restriction.
 
-1. \`RoadDirectionCatalog.Resolve\` returns Unknown when either side has a configured \`TrafficRule\`. It does not yet parse those per-side rule variants into an access decision.
-2. It requires both side road-look definitions to resolve before classifying lanes.
+The resolver still requires both side road-look definitions to resolve before classifying lanes. That remains deliberately conservative until a real sample proves the correct fallback for a missing side look.
 
 The report's definition list contains \`road.ger1\`, but not \`road.ger_1\`. Its sample Road has \`RoadType=ger1\`, an empty Left.Look and \`Right.Look=ger_1\`. Therefore:
 

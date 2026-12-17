@@ -154,3 +154,31 @@ The report should be compared with the same cluster before and after the resolve
 - Prefab definition keys, matched model keys, missing definitions and PPD descriptor counts.
 
 Only after this cluster is understood should a larger region or the full 603-sector acceptance run be executed.
+## 8. Token-format correction
+
+A separate audit claim stated that TruckLib/SCS map tokens are FNV hashes and that the project's base-N `decode_token` algorithm is therefore invalid. That claim is incorrect.
+
+TruckLib documents `Token` as a packed string type that stores up to 12 characters from a limited character set in 8 bytes. Its API exposes both `StringToToken` and `TokenToString`. This is distinct from HashFS archive path hashes (CityHash64), which are not reversible.
+
+Consequences:
+
+- Do not replace token decoding with an FNV-hash lookup strategy.
+- Verify the Python `decode_token` implementation against TruckLib's `TokenToString` / `StringToToken` behavior and known test vectors before changing it.
+- Keep HashFS path hashes and SCS map `Token` values as separate concepts.
+
+TruckLib reference: https://sk-zk.github.io/trucklib/master/api/TruckLib.Token.html
+
+## 9. Definition namespaces verified from SCS examples
+
+The lookup namespaces are not interchangeable with SII class names:
+
+- Road look unit names use the `road.` namespace (the supplied JSON contains `road.ger1`).
+- Road template variant references are actual unit names such as `.tmpl_var.road.template0`; resolve these by exact unit name, not by inventing a `road_template_variant.` prefix.
+- Traffic lane references are actual unit names such as `traffic_lane.road.local`; resolve them exactly, not by inventing a `traffic_lane_data.` prefix.
+- Prefab model definitions use unit names such as `prefab.d_port_sf`; the map item's Prefab.Model is documented as the unit name defined in `/def/world/prefab.sii`. An exact-first `prefab.` fallback is safe only when that exact unit key exists.
+
+SCS references:
+- https://modding.scssoft.com/wiki/Games/ETS2/Modding_guides/1.30
+- https://sk-zk.github.io/trucklib/master/api/TruckLib.ScsMap.Prefab.html
+- https://sk-zk.github.io/trucklib/master/api/TruckLib.Token.html
+

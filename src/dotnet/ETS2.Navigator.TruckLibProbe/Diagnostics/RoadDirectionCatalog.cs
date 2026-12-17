@@ -16,6 +16,7 @@ namespace ETS2.Navigator.TruckLibProbe.Diagnostics;
 internal sealed class RoadDirectionCatalog
 {
     private readonly Dictionary<string, Unit> roadLooks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Unit> roadTemplateVariants = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, bool?> truckLaneAccess = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> warnings = [];
 
@@ -27,11 +28,26 @@ internal sealed class RoadDirectionCatalog
 
         var catalog = new RoadDirectionCatalog();
 
+        string[] roadDefinitionFiles =
+        [
+            "/def/world/road_look.template.sii",
+            "/def/world/road_look.sii"
+        ];
+
         catalog.LoadUnits(
             fileSystem,
-            ["/def/world/road_look.template.sii", "/def/world/road_look.sii"],
+            roadDefinitionFiles,
             "road_look",
             catalog.roadLooks);
+
+        // A RoadSide.Variant stores the selected short variant name (for example
+        // "truck_lane"), while road_look.template_variants_left/right[] point to
+        // road_template_variant units that declare variant_names[] and lane overrides.
+        catalog.LoadUnits(
+            fileSystem,
+            roadDefinitionFiles,
+            "road_template_variant",
+            catalog.roadTemplateVariants);
 
         var trafficLanes = new Dictionary<string, Unit>(StringComparer.OrdinalIgnoreCase);
         catalog.LoadUnits(
@@ -104,23 +120,34 @@ internal sealed class RoadDirectionCatalog
 
         // ShowInUiMap is a rendering flag, not a traffic-access restriction.
         // Hidden road geometry can still be part of a valid driving route.
-        if (HasConfiguredOverride(road.Left?.Variant)
-            || HasConfiguredOverride(road.Right?.Variant)
-            || HasConfiguredOverride(road.Left?.TrafficRule)
+        // TrafficRule is a separate rule-variant reference and is intentionally
+        // unresolved until its semantics are parsed rather than guessed.
+        if (HasConfiguredOverride(road.Left?.TrafficRule)
             || HasConfiguredOverride(road.Right?.TrafficRule))
         {
             return NavigationRoadDirection.Unknown;
         }
 
-        var roadLookName = road.RoadType.ToString();
-        if (string.IsNullOrWhiteSpace(roadLookName)
-            || !roadLooks.TryGetValue(roadLookName, out var roadLook))
+        var leftLookName = ResolveLookName(road.Left?.Look, road.RoadType);
+        var rightLookName = ResolveLookName(road.Right?.Look, road.RoadType);
+
+        if (!roadLooks.TryGetValue(leftLookName, out var leftRoadLook)
+            || !roadLooks.TryGetValue(rightLookName, out var rightRoadLook))
         {
             return NavigationRoadDirection.Unknown;
         }
 
-        var left = ResolveSide(roadLook, "lanes_left[]");
-        var right = ResolveSide(roadLook, "lanes_right[]");
+        var left = ResolveSide(
+            leftRoadLook,
+            "lanes_left[]",
+            "template_variants_left[]",
+            road.Left?.Variant);
+
+        var right = ResolveSide(
+            rightRoadLook,
+            "lanes_right[]",
+            "template_variants_right[]",
+            road.Right?.Variant);
 
         if (left is null || right is null)
         {
@@ -150,9 +177,45 @@ internal sealed class RoadDirectionCatalog
         return NavigationRoadDirection.Closed;
     }
 
-    private bool? ResolveSide(Unit roadLook, string attributeName)
+    private string ResolveLookName(object? sideLook, object? roadType)
     {
-        var laneNames = ReadArray(roadLook, attributeName);
+        var sideLookName = Normalize(sideLook);
+        return sideLookName.Length > 0 ? sideLookName : Normalize(roadType);
+    }
+
+    private bool? ResolveSide(
+        Unit roadLook,
+        string lanesAttribute,
+        string variantsAttribute,
+        object? selectedVariant)
+    {
+        var laneNames = ReadArray(roadLook, lanesAttribute);
+        var variantName = Normalize(selectedVariant);
+
+        if (variantName.Length > 0)
+        {
+            var matchingVariants = ReadArray(roadLook, variantsAttribute)
+                .Where(roadTemplateVariants.ContainsKey)
+                .Select(name => roadTemplateVariants[name])
+                .Where(variant => ReadArray(variant, "variant_names[]")
+                    .Contains(variantName, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
+
+            // Never silently fall back to the base lane layout when a selected
+            // variant cannot be resolved or more than one definition matches it.
+            if (matchingVariants.Length != 1)
+            {
+                return null;
+            }
+
+            // A variant may override only one side. If the requested side is not
+            // present in that variant, retain the base lanes from the road look.
+            if (TryReadArray(matchingVariants[0], lanesAttribute, out var overriddenLanes))
+            {
+                laneNames = overriddenLanes;
+            }
+        }
+
         if (laneNames.Count == 0)
         {
             return false;
@@ -190,7 +253,7 @@ internal sealed class RoadDirectionCatalog
         string expectedClass,
         Dictionary<string, Unit> destination)
     {
-        bool loadedAny = false;
+        int loadedUnits = 0;
 
         foreach (var path in paths)
         {
@@ -206,9 +269,8 @@ internal sealed class RoadDirectionCatalog
                     string.Equals(unit.Class, expectedClass, StringComparison.OrdinalIgnoreCase)))
                 {
                     destination[unit.Name] = unit;
+                    loadedUnits++;
                 }
-
-                loadedAny = true;
             }
             catch (Exception ex)
             {
@@ -217,9 +279,9 @@ internal sealed class RoadDirectionCatalog
             }
         }
 
-        if (!loadedAny)
+        if (loadedUnits == 0)
         {
-            warnings.Add($"Definition file not found or unreadable for {expectedClass}.");
+            warnings.Add($"No {expectedClass} definitions were loaded.");
         }
     }
 
@@ -261,34 +323,46 @@ internal sealed class RoadDirectionCatalog
 
     private static List<string> ReadArray(Unit unit, string attributeName)
     {
+        return TryReadArray(unit, attributeName, out var values) ? values : [];
+    }
+
+    private static bool TryReadArray(
+        Unit unit,
+        string attributeName,
+        out List<string> values)
+    {
         if (!unit.Attributes.TryGetValue(attributeName, out var rawValue))
         {
-            return [];
+            values = [];
+            return false;
         }
 
-        object? value = rawValue;
-        if (value is null)
+        if (rawValue is null)
         {
-            return [];
+            values = [];
+            return true;
         }
 
-        if (value is string)
+        if (rawValue is string)
         {
-            var single = Normalize(value);
-            return single.Length == 0 ? [] : [single];
+            var single = Normalize(rawValue);
+            values = single.Length == 0 ? [] : [single];
+            return true;
         }
 
-        if (value is IEnumerable sequence)
+        if (rawValue is IEnumerable sequence)
         {
-            return sequence
+            values = sequence
                 .Cast<object?>()
                 .Select(Normalize)
                 .Where(item => item.Length > 0)
                 .ToList();
+            return true;
         }
 
-        var scalar = Normalize(value);
-        return scalar.Length == 0 ? [] : [scalar];
+        var scalar = Normalize(rawValue);
+        values = scalar.Length == 0 ? [] : [scalar];
+        return true;
     }
 
     private static string Normalize(object? value)

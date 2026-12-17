@@ -542,7 +542,11 @@ internal static class ArchiveMapProbe
                 PrefabNavigationCurveCount: prefabNavigation.CurveCount,
                 PrefabNavigationTransitionCount: prefabNavigation.TransitionCount,
                 PrefabNavigationConnectorCount: prefabNavigation.PrefabConnectorCount,
-                PrefabNavigationDiagnosticCount: prefabNavigation.DiagnosticCount);
+                PrefabNavigationDiagnosticCount: prefabNavigation.DiagnosticCount,
+                PrefabDefinitionKeyCount: prefabNavigation.DefinitionKeyCount,
+                PrefabMatchedModelKeyCount: prefabNavigation.PrefabCount - prefabNavigation.MissingDefinitionCount,
+                PrefabMissingDefinitionCount: prefabNavigation.MissingDefinitionCount,
+                PrefabMissingDescriptorCount: prefabNavigation.MissingDescriptorCount);
 
             var outputPath = WriteReport(report);
 
@@ -590,6 +594,10 @@ internal static class ArchiveMapProbe
                 $"[PrefabNav] prefabs={prefabNavigation.LoadedPrefabCount}/{prefabNavigation.PrefabCount}, " +
                 $"curves={prefabNavigation.CurveCount}, transitions={prefabNavigation.TransitionCount}, " +
                 $"physicalConnectors={prefabNavigation.PrefabConnectorCount}, " +
+                $"definitionKeys={prefabNavigation.DefinitionKeyCount}, " +
+                $"modelMatches={prefabNavigation.PrefabCount - prefabNavigation.MissingDefinitionCount}, " +
+                $"missingDefinitions={prefabNavigation.MissingDefinitionCount}, " +
+                $"missingDescriptors={prefabNavigation.MissingDescriptorCount}, " +
                 $"diagnostics={prefabNavigation.DiagnosticCount}");
             Console.WriteLine($"[PrefabNav] Экспорт AI-сети префабов: {prefabNavigation.OutputPath}");
             Console.WriteLine($"[ArchiveMapProbe] JSON: {outputPath}");
@@ -1126,7 +1134,11 @@ internal static class ArchiveMapProbe
         int PrefabNavigationCurveCount,
         int PrefabNavigationTransitionCount,
         int PrefabNavigationConnectorCount,
-        int PrefabNavigationDiagnosticCount);
+        int PrefabNavigationDiagnosticCount,
+        int PrefabDefinitionKeyCount,
+        int PrefabMatchedModelKeyCount,
+        int PrefabMissingDefinitionCount,
+        int PrefabMissingDescriptorCount);
 
     private sealed record ArchiveMapProbeFailureReport(
         DateTimeOffset CreatedUtc,

@@ -2,6 +2,15 @@
 
 A read-only ETS2 map research toolkit with an emerging shortest-distance navigation backend. The project reads local game data; it does not modify SCS archives or extracted map files.
 
+## Road graph recovery
+
+The zero-edge investigation and implementation gates are tracked here:
+
+- [Road Graph Recovery Plan](docs/ROAD_GRAPH_RECOVERY_PLAN.md)
+- [Road Graph Forensic Findings](docs/ROAD_GRAPH_FORENSIC_FINDINGS.md)
+
+The current recovery branch adds lossless Road disposition accounting, exact-first definition-key resolution, and Python/.NET regression checks. Real archive validation still requires a focused sector-cluster run against the installed ETS2 data before the full-map scan.
+
 ## Current capabilities
 
 - Python parser for ETS2 map headers, item records, Nodes and Road topology.

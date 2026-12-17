@@ -15,7 +15,10 @@ internal static class ArchiveMapProbe
     private static readonly string[] SectorExtensions =
         [".base", ".data", ".desc", ".aux", ".snd", ".layer"];
 
-    public static int Run(string gameDirectory, RouteRequest? routeRequest = null)
+    public static int Run(
+        string gameDirectory,
+        RouteRequest? routeRequest = null,
+        IReadOnlyCollection<SectorCoordinate>? sectorFilter = null)
     {
         if (!Directory.Exists(gameDirectory))
         {
@@ -206,16 +209,48 @@ internal static class ArchiveMapProbe
                 }
             }
 
-            var validBaseFiles = parsedSectorFiles
+            var selectedBaseFiles = parsedSectorFiles
+                .Where(file => sectors.Contains(file.Coordinate))
                 .Select(file => file.Path)
                 .ToArray();
 
-            var sectors = parsedSectorFiles
+            var discoveredSectors = parsedSectorFiles
                 .Select(file => file.Coordinate)
                 .Distinct()
                 .OrderBy(sector => sector.X)
                 .ThenBy(sector => sector.Z)
                 .ToArray();
+
+            if (sectorFilter is { Count: 0 })
+            {
+                const string error = "Список выбранных секторов пуст.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(gameDirectory, archiveNames, errors, error);
+                return 2;
+            }
+
+            var requestedSectorSet = sectorFilter?.ToHashSet();
+            var missingRequestedSectors = requestedSectorSet is null
+                ? Array.Empty<SectorCoordinate>()
+                : requestedSectorSet.Except(discoveredSectors)
+                    .OrderBy(sector => sector.X)
+                    .ThenBy(sector => sector.Z)
+                    .ToArray();
+
+            if (missingRequestedSectors.Length > 0)
+            {
+                var missingText = string.Join(
+                    ", ",
+                    missingRequestedSectors.Select(sector => $"{sector.X},{sector.Z}"));
+                var error = $"Запрошенные сектора не найдены в архивах: {missingText}.";
+                Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                WriteFailureReport(gameDirectory, archiveNames, errors, error);
+                return 2;
+            }
+
+            var sectors = requestedSectorSet is null
+                ? discoveredSectors
+                : discoveredSectors.Where(requestedSectorSet.Contains).ToArray();
 
             Console.WriteLine(
                 $"[ArchiveMapProbe] Объединённые файлы: base={sectorFileCounts[".base"]}, " +
@@ -236,9 +271,9 @@ internal static class ArchiveMapProbe
                 return 1;
             }
 
-            var missingData = FindMissingSidecars(validBaseFiles, fileSet, ".data");
-            var missingAux = FindMissingSidecars(validBaseFiles, fileSet, ".aux");
-            var missingDesc = FindMissingSidecars(validBaseFiles, fileSet, ".desc");
+            var missingData = FindMissingSidecars(selectedBaseFiles, fileSet, ".data");
+            var missingAux = FindMissingSidecars(selectedBaseFiles, fileSet, ".aux");
+            var missingDesc = FindMissingSidecars(selectedBaseFiles, fileSet, ".desc");
 
             Console.WriteLine(
                 $"[ArchiveMapProbe] Отсутствующие sidecar у корректных секторов: " +

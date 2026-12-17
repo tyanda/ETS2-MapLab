@@ -47,7 +47,8 @@ internal sealed class RoadDirectionCatalog
             fileSystem,
             roadDefinitionFiles,
             "road_template_variant",
-            catalog.roadTemplateVariants);
+            catalog.roadTemplateVariants,
+            warnIfEmpty: false);
 
         var trafficLanes = new Dictionary<string, Unit>(StringComparer.OrdinalIgnoreCase);
         catalog.LoadUnits(
@@ -251,7 +252,8 @@ internal sealed class RoadDirectionCatalog
         IFileSystem fileSystem,
         IEnumerable<string> paths,
         string expectedClass,
-        Dictionary<string, Unit> destination)
+        Dictionary<string, Unit> destination,
+        bool warnIfEmpty = true)
     {
         int loadedUnits = 0;
 
@@ -279,7 +281,7 @@ internal sealed class RoadDirectionCatalog
             }
         }
 
-        if (loadedUnits == 0)
+        if (loadedUnits == 0 && warnIfEmpty)
         {
             warnings.Add($"No {expectedClass} definitions were loaded.");
         }

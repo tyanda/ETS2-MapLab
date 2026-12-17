@@ -1,0 +1,70 @@
+using ETS2.Navigator.TruckLibProbe.Diagnostics;
+using Xunit;
+
+namespace ETS2.Navigator.TruckLibProbe.Tests;
+
+public sealed class DefinitionKeyLookupTests
+{
+    [Fact]
+    public void ExactKeyTakesPrecedenceOverQualifiedCandidate()
+    {
+        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ger1"] = "exact",
+            ["road.ger1"] = "qualified"
+        };
+
+        var found = DefinitionKeyLookup.TryGet(
+            definitions, "ger1", "road.", out var value, out var matchedKey);
+
+        Assert.True(found);
+        Assert.Equal("exact", value);
+        Assert.Equal("ger1", matchedKey);
+    }
+
+    [Fact]
+    public void ResolvesAnExistingNamespaceQualifiedKey()
+    {
+        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["road.ger1"] = "road-definition"
+        };
+
+        var found = DefinitionKeyLookup.TryGet(
+            definitions, "ger1", "road.", out var value, out var matchedKey);
+
+        Assert.True(found);
+        Assert.Equal("road-definition", value);
+        Assert.Equal("road.ger1", matchedKey);
+    }
+
+    [Fact]
+    public void DoesNotAliasUnderscoreNames()
+    {
+        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["road.ger1"] = "road-definition"
+        };
+
+        var found = DefinitionKeyLookup.TryGet(
+            definitions, "ger_1", "road.", out _, out var matchedKey);
+
+        Assert.False(found);
+        Assert.Equal(string.Empty, matchedKey);
+    }
+
+    [Fact]
+    public void DoesNotDoublePrefixAlreadyQualifiedNames()
+    {
+        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["road.road.ger1"] = "incorrect-double-prefix"
+        };
+
+        var found = DefinitionKeyLookup.TryGet(
+            definitions, "road.ger1", "road.", out _, out var matchedKey);
+
+        Assert.False(found);
+        Assert.Equal(string.Empty, matchedKey);
+    }
+}

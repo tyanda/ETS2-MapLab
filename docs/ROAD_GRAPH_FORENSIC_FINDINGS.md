@@ -131,3 +131,27 @@ The following acceptance checks still require a run on the maintainer's Windows 
 - verify PPD/world transform alignment and physical connector mapping;
 - verify real routes across adjacent sectors and a DLC boundary;
 - perform the full 603-sector acceptance scan after the smaller gates pass.
+
+## 7. Focused real-sector validation command
+
+The probe now accepts an explicit sector cluster, so the first post-fix check does not need to reload all 603 sectors.
+
+The supplied unresolved-reference examples include Roads around sectors `(1,-15)`, `(2,-15)`, `(1,-14)` and `(2,-14)`. These form a small adjacent 2×2 test cluster:
+
+```powershell
+Set-Location D:\ETS2_MapLab
+$ets2 = "C:\Program Files (x86)\Steam\steamapps\common\Euro Truck Simulator 2"
+
+dotnet run --project .\src\dotnet\ETS2.Navigator.TruckLibProbe\ETS2.Navigator.TruckLibProbe.csproj -c Release -- `
+  --probe-archive-map-cluster "$ets2" 1 -15 2 -15 1 -14 2 -14
+```
+
+The report should be compared with the same cluster before and after the resolver change. Check:
+
+- Road direction counts and per-reason counts;
+- exact versus namespace-qualified RoadLook matches in the example records;
+- Road terminal disposition counts, which must sum to the cluster's Road count;
+- graph edge count and connected components;
+- Prefab definition keys, matched model keys, missing definitions and PPD descriptor counts.
+
+Only after this cluster is understood should a larger region or the full 603-sector acceptance run be executed.

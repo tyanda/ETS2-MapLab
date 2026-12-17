@@ -30,3 +30,6 @@ jobs:
 
       - name: Test routing engine
         run: dotnet test .\tests\dotnet\ETS2.Navigator.Routing.Tests\ETS2.Navigator.Routing.Tests.csproj --configuration Release
+
+      - name: Test TruckLib definition lookup
+        run: dotnet test .\tests\dotnet\ETS2.Navigator.TruckLibProbe.Tests\ETS2.Navigator.TruckLibProbe.Tests.csproj --configuration Release

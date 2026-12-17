@@ -119,15 +119,19 @@ internal static class PrefabNavigationProbe
                     return prefab.Nodes[ToMapNodeIndex(ppdNodeIndex)].Uid;
                 }
 
-                var localOrigin = descriptorNodes[originIndex].Position;
-                var worldOriginNode = prefab.Nodes[0];
-                var worldOrigin = worldOriginNode.Position;
-                var rotation = worldOriginNode.Rotation;
+                // TruckLib's PrefabCreator places PPD node 0 at the prefab's
+                // map-space origin and subtracts the rotated local offset.
+                // Use the physical node corresponding to PPD node 0, not Nodes[0]
+                // blindly: the latter is the currently selected prefab origin.
+                var localNodeZero = descriptorNodes[0].Position;
+                var worldNodeZero = prefab.Nodes[ToMapNodeIndex(0)];
+                var worldOrigin = worldNodeZero.Position;
+                var prefabRotation = worldNodeZero.Rotation;
 
-                    Vector3 ToWorld(Vector3 localPosition)
-                    {
-                        return Vector3.Transform(localPosition - localOrigin, rotation) + worldOrigin;
-                    }
+                Vector3 ToWorld(Vector3 localPosition)
+                {
+                    return worldOrigin - Vector3.Transform(localPosition - localNodeZero, prefabRotation);
+                }
 
                     var localCurves = new List<(Vector3 Start, Vector3 End, List<int> Next, List<int> Previous, int NavNode)>();
                     for (var index = 0; index < descriptorCurves.Count; index++)

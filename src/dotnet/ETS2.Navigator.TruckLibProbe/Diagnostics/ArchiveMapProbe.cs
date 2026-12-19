@@ -237,6 +237,11 @@ internal static class ArchiveMapProbe
                         coordinate => $"({coordinate.X}, {coordinate.Z})"));
                     var error = $"Запрошенные сектора отсутствуют в архивах ETS2: {missingText}.";
                     Console.Error.WriteLine($"[ArchiveMapProbe] {error}");
+                    Console.WriteLine(
+                        $"[ArchiveMapProbe] Найдено файлов .base в архивах: {discoveredBaseFiles.Count}; " +
+                        $"запрошенных координат: {requestedSectorMatches.Count}; " +
+                        $"совпадений по каноническому имени: " +
+                        $"{requestedSectorMatches.Count(match => match.FoundAsCanonicalBaseFile)}.");
                     WriteFailureReport(gameDirectory, archiveNames, errors, error, invalidSectorFiles: invalidSectorFiles);
                     return 2;
                 }

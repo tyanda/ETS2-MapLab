@@ -1136,8 +1136,9 @@ internal static class ArchiveMapProbe
         List<DiscoveredSectorFile>? discoveredBaseFiles = null,
         List<RequestedSectorMatch>? requestedSectorMatches = null)
     {
+        var createdUtc = DateTimeOffset.UtcNow;
         var report = new ArchiveMapProbeFailureReport(
-            CreatedUtc: DateTimeOffset.UtcNow,
+            CreatedUtc: createdUtc,
             ProbeStatus: "failed",
             GameDirectory: gameDirectory,
             Archives: archives.ToList(),
@@ -1152,7 +1153,9 @@ internal static class ArchiveMapProbe
 
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = Path.Combine(outputDirectory, "archive_map_probe.failure.json");
+        var outputPath = Path.Combine(
+            outputDirectory,
+            $"archive_map_probe.failure.{createdUtc:yyyyMMddHHmmssfff}.json");
         File.WriteAllText(
             outputPath,
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

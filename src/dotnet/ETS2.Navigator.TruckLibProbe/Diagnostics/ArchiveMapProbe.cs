@@ -40,6 +40,7 @@ internal static class ArchiveMapProbe
         var allReaders = new List<IHashFsReader>();
         var mapReaders = new List<IHashFsReader>();
         var archiveNames = new List<string>();
+        var archiveMapBaseFiles = new List<ArchiveMapBaseFile>();
         var errors = new List<string>();
 
         try
@@ -63,10 +64,19 @@ internal static class ArchiveMapProbe
                     {
                         // A directory entry alone is not enough: AssetLoader.GetFiles
                         // needs a usable directory listing from each participating archive.
-                        reader.GetDirectoryListing(
+                        var archiveDirectoryListing = reader.GetDirectoryListing(
                             "/map/europe",
                             filesOnly: true,
                             returnAbsolute: true);
+
+                        archiveMapBaseFiles.AddRange(
+                            archiveDirectoryListing.Files
+                                .Select(NormalizeArchivePath)
+                                .Where(path => string.Equals(
+                                    GetExtension(path),
+                                    ".base",
+                                    StringComparison.OrdinalIgnoreCase))
+                                .Select(path => new ArchiveMapBaseFile(archiveName, path)));
                     }
 
                     // Retain the archive only after all checks that can fail have passed.
@@ -190,6 +200,14 @@ internal static class ArchiveMapProbe
                 .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            // AssetLoader exposes a merged view. Keep the source archive for each
+            // .base path so duplicate paths and archive precedence remain visible.
+            var discoveredBaseFiles = archiveMapBaseFiles
+                .Select(DescribeArchiveMapBaseFile)
+                .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(file => file.Archive, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             if (invalidSectorFiles.Count > 0)
             {
                 Console.Error.WriteLine(
@@ -220,6 +238,27 @@ internal static class ArchiveMapProbe
                 ? null
                 : requestedSectorCoordinates.ToHashSet();
 
+            var requestedSectorMatches = requestedCoordinateSet is null
+                ? new List<RequestedSectorMatch>()
+                : requestedCoordinateSet
+                    .OrderBy(coordinate => coordinate.X)
+                    .ThenBy(coordinate => coordinate.Z)
+                    .Select(coordinate =>
+                    {
+                        var candidates = discoveredBaseFiles
+                            .Where(file =>
+                                file.CoordinateX == coordinate.X &&
+                                file.CoordinateZ == coordinate.Z)
+                            .ToList();
+
+                        return new RequestedSectorMatch(
+                            X: coordinate.X,
+                            Z: coordinate.Z,
+                            FoundAsCanonicalBaseFile: candidates.Any(file => file.IsCanonicalFileName == true),
+                            CandidateFiles: candidates);
+                    })
+                    .ToList();
+
             if (requestedCoordinateSet is not null)
             {
                 var discoveredCoordinateSet = allSectors
@@ -242,7 +281,14 @@ internal static class ArchiveMapProbe
                         $"запрошенных координат: {requestedSectorMatches.Count}; " +
                         $"совпадений по каноническому имени: " +
                         $"{requestedSectorMatches.Count(match => match.FoundAsCanonicalBaseFile)}.");
-                    WriteFailureReport(gameDirectory, archiveNames, errors, error, invalidSectorFiles: invalidSectorFiles);
+                    WriteFailureReport(
+                        gameDirectory,
+                        archiveNames,
+                        errors,
+                        error,
+                        invalidSectorFiles: invalidSectorFiles,
+                        discoveredBaseFiles: discoveredBaseFiles,
+                        requestedSectorMatches: requestedSectorMatches);
                     return 2;
                 }
             }
@@ -281,7 +327,9 @@ internal static class ArchiveMapProbe
                     archiveNames,
                     errors,
                     error,
-                    invalidSectorFiles: invalidSectorFiles);
+                    invalidSectorFiles: invalidSectorFiles,
+                    discoveredBaseFiles: discoveredBaseFiles,
+                    requestedSectorMatches: requestedSectorMatches);
                 return 1;
             }
 
@@ -306,7 +354,9 @@ internal static class ArchiveMapProbe
                     missingData,
                     missingAux,
                     missingDesc,
-                    invalidSectorFiles);
+                    invalidSectorFiles,
+                    discoveredBaseFiles,
+                    requestedSectorMatches);
                 return 1;
             }
 
@@ -1007,6 +1057,40 @@ internal static class ArchiveMapProbe
             .ToList();
     }
 
+    private static DiscoveredSectorFile DescribeArchiveMapBaseFile(ArchiveMapBaseFile file)
+    {
+        try
+        {
+            var coordinate = Sector.SectorCoordsFromSectorFilePath(file.Path);
+            var expectedBaseFileName =
+                Sector.SectorFileNameFromSectorCoords(coordinate) + ".base";
+            var actualBaseFileName = Path.GetFileName(file.Path);
+
+            return new DiscoveredSectorFile(
+                Archive: file.Archive,
+                Path: file.Path,
+                CoordinateX: coordinate.X,
+                CoordinateZ: coordinate.Z,
+                IsCanonicalFileName: string.Equals(
+                    actualBaseFileName,
+                    expectedBaseFileName,
+                    StringComparison.OrdinalIgnoreCase),
+                ExpectedBaseFileName: expectedBaseFileName,
+                ParseError: null);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            return new DiscoveredSectorFile(
+                Archive: file.Archive,
+                Path: file.Path,
+                CoordinateX: null,
+                CoordinateZ: null,
+                IsCanonicalFileName: null,
+                ExpectedBaseFileName: null,
+                ParseError: $"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
     private static string GetExtension(string path)
     {
         return Path.GetExtension(path) ?? string.Empty;
@@ -1048,7 +1132,9 @@ internal static class ArchiveMapProbe
         List<string>? missingDataSidecars = null,
         List<string>? missingAuxSidecars = null,
         List<string>? missingDescSidecars = null,
-        List<InvalidSectorFile>? invalidSectorFiles = null)
+        List<InvalidSectorFile>? invalidSectorFiles = null,
+        List<DiscoveredSectorFile>? discoveredBaseFiles = null,
+        List<RequestedSectorMatch>? requestedSectorMatches = null)
     {
         var report = new ArchiveMapProbeFailureReport(
             CreatedUtc: DateTimeOffset.UtcNow,
@@ -1060,7 +1146,9 @@ internal static class ArchiveMapProbe
             MissingDataSidecars: missingDataSidecars ?? [],
             MissingAuxSidecars: missingAuxSidecars ?? [],
             MissingDescSidecars: missingDescSidecars ?? [],
-            InvalidSectorFiles: invalidSectorFiles ?? []);
+            InvalidSectorFiles: invalidSectorFiles ?? [],
+            DiscoveredBaseFiles: discoveredBaseFiles ?? [],
+            RequestedSectorMatches: requestedSectorMatches ?? []);
 
         var outputDirectory = "output";
         Directory.CreateDirectory(outputDirectory);
@@ -1134,7 +1222,28 @@ internal static class ArchiveMapProbe
         List<string> MissingDataSidecars,
         List<string> MissingAuxSidecars,
         List<string> MissingDescSidecars,
-        List<InvalidSectorFile> InvalidSectorFiles);
+        List<InvalidSectorFile> InvalidSectorFiles,
+        List<DiscoveredSectorFile> DiscoveredBaseFiles,
+        List<RequestedSectorMatch> RequestedSectorMatches);
+
+    private sealed record ArchiveMapBaseFile(
+        string Archive,
+        string Path);
+
+    private sealed record DiscoveredSectorFile(
+        string Archive,
+        string Path,
+        int? CoordinateX,
+        int? CoordinateZ,
+        bool? IsCanonicalFileName,
+        string? ExpectedBaseFileName,
+        string? ParseError);
+
+    private sealed record RequestedSectorMatch(
+        int X,
+        int Z,
+        bool FoundAsCanonicalBaseFile,
+        List<DiscoveredSectorFile> CandidateFiles);
 
     private sealed record InvalidSectorFile(
         string Path,
